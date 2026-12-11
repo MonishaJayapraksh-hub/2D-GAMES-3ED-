@@ -68,9 +68,9 @@
     </section>
 
     <footer class="controls-bar" id="controlsBar" aria-label="Touch and keyboard controls">
-      <div class="touch-group">
-        <button type="button" class="ctrl-btn" id="btnBrake" aria-label="Brake or reverse">BRAKE</button>
-        <button type="button" class="ctrl-btn ctrl-primary" id="btnAccel" aria-label="Accelerate">DRIVE</button>
+      <div class="touch-group touch-steer">
+        <button type="button" class="ctrl-btn ctrl-steer" id="btnLeft" aria-label="Steer left">◄ LEFT</button>
+        <button type="button" class="ctrl-btn ctrl-steer" id="btnRight" aria-label="Steer right">RIGHT ►</button>
       </div>
       <div class="controls-hint" id="controlsHint">
         <span>Drive / Brake: W / S or Up / Down</span>
@@ -80,8 +80,10 @@
         <span>Restart: R</span>
         <span>Sound: M</span>
       </div>
-      <div class="touch-group">
-        <button type="button" class="ctrl-btn ctrl-accent" id="btnFlip" aria-label="Switch gravity">FLIP GRAVITY</button>
+      <div class="touch-group touch-drive">
+        <button type="button" class="ctrl-btn ctrl-accent" id="btnFlip" aria-label="Switch gravity">FLIP</button>
+        <button type="button" class="ctrl-btn" id="btnBrake" aria-label="Brake or reverse">BRAKE</button>
+        <button type="button" class="ctrl-btn ctrl-primary" id="btnAccel" aria-label="Accelerate">DRIVE</button>
       </div>
     </footer>
   </main>

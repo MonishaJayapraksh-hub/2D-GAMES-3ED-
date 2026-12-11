@@ -23,7 +23,8 @@
 
   function createInputController() {
     const keyMap = new Set();
-    const pointerMap = new Set();
+    const activePointerButtons = new Map();
+    const holdSyncCallbacks = [];
 
     let flipQueued = false;
     let confirmQueued = false;
@@ -31,9 +32,16 @@
     let restartQueued = false;
     let soundToggleQueued = false;
 
+    function isPointerCodeActive(code) {
+      for (const activeCode of activePointerButtons.values()) {
+        if (activeCode === code) return true;
+      }
+      return false;
+    }
+
     function isCodeActive(codes) {
       for (const code of codes) {
-        if (keyMap.has(code) || pointerMap.has(code)) {
+        if (keyMap.has(code) || isPointerCodeActive(code)) {
           return true;
         }
       }
@@ -84,27 +92,66 @@
 
     function clearAll() {
       keyMap.clear();
-      pointerMap.clear();
+      activePointerButtons.clear();
+      for (const sync of holdSyncCallbacks) {
+        sync();
+      }
     }
 
     function bindHoldButton(elementId, virtualCode) {
       const btn = document.getElementById(elementId);
       if (!btn) return;
 
-      const release = () => {
-        pointerMap.delete(virtualCode);
-        btn.classList.remove("is-active");
+      const localPointers = new Set();
+
+      const syncActiveClass = () => {
+        btn.classList.toggle("is-active", localPointers.size > 0);
+      };
+
+      const clearLocal = () => {
+        localPointers.clear();
+        syncActiveClass();
+      };
+      holdSyncCallbacks.push(clearLocal);
+
+      const releasePointer = (e) => {
+        if (e && e.pointerId !== undefined) {
+          localPointers.delete(e.pointerId);
+          activePointerButtons.delete(e.pointerId);
+          if (typeof btn.releasePointerCapture === "function") {
+            try {
+              if (btn.hasPointerCapture && btn.hasPointerCapture(e.pointerId)) {
+                btn.releasePointerCapture(e.pointerId);
+              }
+            } catch (_err) {
+              // Ignore release errors when pointer already detached
+            }
+          }
+        }
+        syncActiveClass();
       };
 
       btn.addEventListener("pointerdown", (e) => {
+        if (btn.disabled) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         e.preventDefault();
         btn.blur();
-        pointerMap.add(virtualCode);
-        btn.classList.add("is-active");
+        localPointers.add(e.pointerId);
+        activePointerButtons.set(e.pointerId, virtualCode);
+        if (typeof btn.setPointerCapture === "function") {
+          try {
+            btn.setPointerCapture(e.pointerId);
+          } catch (_err) {
+            // Ignore capture errors on synthetic events
+          }
+        }
+        syncActiveClass();
       });
-      btn.addEventListener("pointerup", release);
-      btn.addEventListener("pointercancel", release);
-      btn.addEventListener("pointerleave", release);
+
+      btn.addEventListener("pointerup", releasePointer);
+      btn.addEventListener("pointercancel", releasePointer);
+      btn.addEventListener("lostpointercapture", releasePointer);
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
     }
 
     function bindTapButton(elementId, onTap) {
@@ -112,10 +159,39 @@
       if (!btn) return;
 
       btn.addEventListener("pointerdown", (e) => {
+        if (btn.disabled) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         e.preventDefault();
         btn.blur();
+        btn.classList.add("is-active");
         onTap();
       });
+
+      const unpress = () => btn.classList.remove("is-active");
+      btn.addEventListener("pointerup", unpress);
+      btn.addEventListener("pointercancel", unpress);
+      btn.addEventListener("pointerleave", unpress);
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+
+    function preventTouchScroll(element) {
+      if (!element) return;
+      element.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.target === element || element.contains(e.target)) {
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+      element.addEventListener(
+        "touchmove",
+        (e) => {
+          e.preventDefault();
+        },
+        { passive: false }
+      );
     }
 
     window.addEventListener("keydown", onKeyDown, { passive: false });
@@ -127,8 +203,11 @@
       }
     });
 
+    bindHoldButton("btnLeft", "PointerLeft");
+    bindHoldButton("btnRight", "PointerRight");
     bindHoldButton("btnAccel", "PointerAccel");
     bindHoldButton("btnBrake", "PointerBrake");
+
     bindTapButton("btnFlip", () => {
       flipQueued = true;
     });
@@ -141,6 +220,19 @@
     bindTapButton("btnSound", () => {
       soundToggleQueued = true;
     });
+
+    const canvas = document.getElementById("gameCanvas");
+    const controlsBar = document.getElementById("controlsBar");
+    preventTouchScroll(canvas);
+    preventTouchScroll(controlsBar);
+
+    if (canvas) {
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        flipQueued = true;
+      });
+    }
 
     return {
       getState() {
