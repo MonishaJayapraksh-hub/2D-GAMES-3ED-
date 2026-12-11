@@ -1,0 +1,113 @@
+(() => {
+  "use strict";
+
+  const LOGICAL_WIDTH = 1200;
+  const LOGICAL_HEIGHT = 720;
+
+  const canvas = document.getElementById("gameCanvas");
+  const stageWrap = document.getElementById("stageWrap");
+
+  if (!canvas || !stageWrap) {
+    return;
+  }
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return;
+  }
+
+  const GravTrack = (window.GravTrack = window.GravTrack || {});
+  const track = GravTrack.Track
+    ? GravTrack.Track.createCircuit(LOGICAL_WIDTH, LOGICAL_HEIGHT)
+    : null;
+
+  const state = {
+    logicalWidth: LOGICAL_WIDTH,
+    logicalHeight: LOGICAL_HEIGHT,
+    dpr: 1,
+    displayWidth: LOGICAL_WIDTH,
+    displayHeight: LOGICAL_HEIGHT,
+    elapsedTime: 0,
+    lastFrameMs: 0,
+    rafId: 0
+  };
+
+  function fitCanvasToStage() {
+    if (stageWrap.clientWidth <= 4 || stageWrap.clientHeight <= 4) {
+      window.requestAnimationFrame(fitCanvasToStage);
+      return;
+    }
+
+    const availW = stageWrap.clientWidth - 4;
+    const availH = stageWrap.clientHeight - 4;
+    const scale = Math.min(availW / LOGICAL_WIDTH, availH / LOGICAL_HEIGHT);
+
+    const displayW = Math.floor(LOGICAL_WIDTH * scale);
+    const displayH = Math.floor(LOGICAL_HEIGHT * scale);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    state.dpr = dpr;
+    state.displayWidth = displayW;
+    state.displayHeight = displayH;
+
+    canvas.style.width = `${displayW}px`;
+    canvas.style.height = `${displayH}px`;
+
+    const targetW = Math.round(LOGICAL_WIDTH * dpr);
+    const targetH = Math.round(LOGICAL_HEIGHT * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    renderFrame();
+  }
+
+  function renderFrame() {
+    ctx.save();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    if (track && GravTrack.Renderer) {
+      GravTrack.Renderer.renderScene(ctx, track, state.elapsedTime);
+    }
+
+    ctx.restore();
+  }
+
+  function stepScene(timestampMs) {
+    if (state.lastFrameMs === 0) {
+      state.lastFrameMs = timestampMs;
+    }
+    const dt = Math.min(0.05, Math.max(0, (timestampMs - state.lastFrameMs) / 1000));
+    state.lastFrameMs = timestampMs;
+    state.elapsedTime += dt;
+
+    renderFrame();
+    state.rafId = window.requestAnimationFrame(stepScene);
+  }
+
+  window.addEventListener("resize", fitCanvasToStage);
+
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(fitCanvasToStage);
+    observer.observe(stageWrap);
+  }
+
+  window.GravTrackStage = {
+    canvas,
+    ctx,
+    getDimensions: () => ({
+      logicalWidth: state.logicalWidth,
+      logicalHeight: state.logicalHeight,
+      displayWidth: state.displayWidth,
+      displayHeight: state.displayHeight,
+      dpr: state.dpr
+    }),
+    getTrack: () => track,
+    redraw: renderFrame
+  };
+
+  fitCanvasToStage();
+  state.rafId = window.requestAnimationFrame(stepScene);
+})();
