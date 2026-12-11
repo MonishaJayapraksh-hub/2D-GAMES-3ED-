@@ -12,6 +12,45 @@
 
   const SEGMENT_ORDER = ["mainStart", "routeA", "routeB", "mainEnd"];
 
+  const DIFFICULTY_PRESETS = {
+    EASY: {
+      key: "EASY",
+      label: "EASY",
+      speedMult: 0.86,
+      accelMult: 0.92,
+      turnMult: 1.06,
+      timeMult: 1.25,
+      damageMult: 0.65,
+      scoreMult: 0.85,
+      hazardTier: 0,
+      centrifugalMult: 0.82
+    },
+    NORMAL: {
+      key: "NORMAL",
+      label: "NORMAL",
+      speedMult: 1.0,
+      accelMult: 1.0,
+      turnMult: 1.0,
+      timeMult: 1.0,
+      damageMult: 1.0,
+      scoreMult: 1.0,
+      hazardTier: 1,
+      centrifugalMult: 1.0
+    },
+    HARD: {
+      key: "HARD",
+      label: "HARD",
+      speedMult: 1.18,
+      accelMult: 1.14,
+      turnMult: 1.08,
+      timeMult: 0.84,
+      damageMult: 1.35,
+      scoreMult: 1.35,
+      hazardTier: 2,
+      centrifugalMult: 1.15
+    }
+  };
+
   const LEVEL_LAYOUTS = [
     {
       id: "track-1",
@@ -71,20 +110,23 @@
       },
       hazardSpecs: {
         mainStart: [
-          { frac: 0.28, lane: "LOWER", type: "barrier" },
-          { frac: 0.6, lane: "UPPER", type: "slick" }
+          { frac: 0.28, lane: "LOWER", type: "barrier", minTier: 0 },
+          { frac: 0.6, lane: "UPPER", type: "slick", minTier: 1 },
+          { frac: 0.84, lane: "UPPER", type: "barrier", minTier: 2 }
         ],
         routeA: [
-          { frac: 0.3, lane: "UPPER", type: "barrier" },
-          { frac: 0.72, lane: "LOWER", type: "slick" }
+          { frac: 0.3, lane: "UPPER", type: "barrier", minTier: 0 },
+          { frac: 0.72, lane: "LOWER", type: "slick", minTier: 1 },
+          { frac: 0.56, lane: "UPPER", type: "barrier", minTier: 2 }
         ],
         routeB: [
-          { frac: 0.28, lane: "LOWER", type: "slick" },
-          { frac: 0.72, lane: "UPPER", type: "barrier" }
+          { frac: 0.28, lane: "LOWER", type: "slick", minTier: 0 },
+          { frac: 0.72, lane: "UPPER", type: "barrier", minTier: 1 }
         ],
         mainEnd: [
-          { frac: 0.36, lane: "LOWER", type: "barrier" },
-          { frac: 0.66, lane: "UPPER", type: "slick" }
+          { frac: 0.36, lane: "LOWER", type: "barrier", minTier: 0 },
+          { frac: 0.66, lane: "UPPER", type: "slick", minTier: 1 },
+          { frac: 0.86, lane: "LOWER", type: "barrier", minTier: 2 }
         ]
       },
       laneMarkerSpecs: [
@@ -151,21 +193,24 @@
       },
       hazardSpecs: {
         mainStart: [
-          { frac: 0.24, lane: "UPPER", type: "barrier" },
-          { frac: 0.56, lane: "LOWER", type: "slick" },
-          { frac: 0.79, lane: "LOWER", type: "barrier" }
+          { frac: 0.24, lane: "UPPER", type: "barrier", minTier: 0 },
+          { frac: 0.56, lane: "LOWER", type: "slick", minTier: 1 },
+          { frac: 0.79, lane: "LOWER", type: "barrier", minTier: 0 },
+          { frac: 0.35, lane: "LOWER", type: "slick", minTier: 2 }
         ],
         routeA: [
-          { frac: 0.3, lane: "LOWER", type: "barrier" },
-          { frac: 0.72, lane: "UPPER", type: "slick" }
+          { frac: 0.3, lane: "LOWER", type: "barrier", minTier: 0 },
+          { frac: 0.58, lane: "UPPER", type: "barrier", minTier: 2 },
+          { frac: 0.72, lane: "UPPER", type: "slick", minTier: 1 }
         ],
         routeB: [
-          { frac: 0.3, lane: "UPPER", type: "slick" },
-          { frac: 0.72, lane: "LOWER", type: "barrier" }
+          { frac: 0.3, lane: "UPPER", type: "slick", minTier: 0 },
+          { frac: 0.72, lane: "LOWER", type: "barrier", minTier: 1 }
         ],
         mainEnd: [
-          { frac: 0.34, lane: "UPPER", type: "barrier" },
-          { frac: 0.68, lane: "LOWER", type: "slick" }
+          { frac: 0.34, lane: "UPPER", type: "barrier", minTier: 0 },
+          { frac: 0.68, lane: "LOWER", type: "slick", minTier: 1 },
+          { frac: 0.86, lane: "UPPER", type: "barrier", minTier: 2 }
         ]
       },
       laneMarkerSpecs: [
@@ -231,21 +276,24 @@
       },
       hazardSpecs: {
         mainStart: [
-          { frac: 0.25, lane: "LOWER", type: "barrier" },
-          { frac: 0.48, lane: "UPPER", type: "barrier" },
-          { frac: 0.75, lane: "LOWER", type: "slick" }
+          { frac: 0.25, lane: "LOWER", type: "barrier", minTier: 0 },
+          { frac: 0.48, lane: "UPPER", type: "barrier", minTier: 1 },
+          { frac: 0.75, lane: "LOWER", type: "slick", minTier: 0 },
+          { frac: 0.91, lane: "UPPER", type: "slick", minTier: 2 }
         ],
         routeA: [
-          { frac: 0.28, lane: "UPPER", type: "barrier" },
-          { frac: 0.72, lane: "LOWER", type: "barrier" }
+          { frac: 0.28, lane: "UPPER", type: "barrier", minTier: 0 },
+          { frac: 0.56, lane: "LOWER", type: "slick", minTier: 2 },
+          { frac: 0.72, lane: "LOWER", type: "barrier", minTier: 1 }
         ],
         routeB: [
-          { frac: 0.3, lane: "LOWER", type: "slick" },
-          { frac: 0.72, lane: "UPPER", type: "barrier" }
+          { frac: 0.3, lane: "LOWER", type: "slick", minTier: 0 },
+          { frac: 0.72, lane: "UPPER", type: "barrier", minTier: 1 }
         ],
         mainEnd: [
-          { frac: 0.36, lane: "UPPER", type: "slick" },
-          { frac: 0.66, lane: "LOWER", type: "barrier" }
+          { frac: 0.36, lane: "UPPER", type: "slick", minTier: 0 },
+          { frac: 0.66, lane: "LOWER", type: "barrier", minTier: 1 },
+          { frac: 0.84, lane: "UPPER", type: "barrier", minTier: 2 }
         ]
       },
       laneMarkerSpecs: [
@@ -510,7 +558,7 @@
     return connectionPoints;
   }
 
-  function buildHazards(segments, hazardSpecs) {
+  function buildHazards(segments, hazardSpecs, hazardTier = 1) {
     const hazards = [];
     let counter = 0;
 
@@ -518,6 +566,7 @@
       const seg = segments[segId];
       const specs = hazardSpecs[segId] || [];
       for (const spec of specs) {
+        if ((spec.minTier || 0) > hazardTier) continue;
         counter += 1;
         const sampleIndex = findSampleIndexByFraction(seg.samples, spec.frac);
         const sp = seg.samples[sampleIndex];
@@ -750,9 +799,10 @@
     return seg.progressStart + (seg.progressEnd - seg.progressStart) * clampedT;
   }
 
-  function createLevel(levelIndex = 0, width = 1200, height = 720) {
+  function createLevel(levelIndex = 0, width = 1200, height = 720, difficultyKey = "NORMAL") {
     const safeIdx = clamp(Math.floor(levelIndex), 0, LEVEL_LAYOUTS.length - 1);
     const layout = LEVEL_LAYOUTS[safeIdx];
+    const diff = DIFFICULTY_PRESETS[difficultyKey] || DIFFICULTY_PRESETS.NORMAL;
 
     const segStartRaw = buildDenseSpline(layout.segments.mainStart, 28);
     const segARaw = buildDenseSpline(layout.segments.routeA, 28);
@@ -779,7 +829,7 @@
     markJunctionHiddenRails(segments);
 
     const connectionPoints = buildConnectionPoints(segments, layout.connectionFractions);
-    const hazards = buildHazards(segments, layout.hazardSpecs);
+    const hazards = buildHazards(segments, layout.hazardSpecs, diff.hazardTier);
     const laneMarkers = buildLaneMarkers(segments, layout.laneMarkerSpecs);
     const scenery = buildScenery(segments, width, height, layout.seed);
 
@@ -792,9 +842,10 @@
       label: layout.label,
       name: layout.name,
       subtitle: layout.subtitle,
+      difficulty: diff,
       width,
       height,
-      parTime: layout.parTime,
+      parTime: Math.round(layout.parTime * diff.timeMult),
       halfWidth: TRACK_HALF_WIDTH,
       casingWidth: TRACK_CASING_WIDTH,
       lanes: {
@@ -865,6 +916,8 @@
         routeNames: l.routeNames
       })),
     getLevelCount: () => LEVEL_LAYOUTS.length,
+    getDifficulties: () => Object.values(DIFFICULTY_PRESETS),
+    getDifficultyPreset: (key) => DIFFICULTY_PRESETS[key] || DIFFICULTY_PRESETS.NORMAL,
     resetCircuitState,
     projectPoint,
     projectPointOnSegment,

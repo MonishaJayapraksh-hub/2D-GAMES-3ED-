@@ -13,6 +13,7 @@
   function createHudController() {
     const stageWrap = document.getElementById("stageWrap");
     const hudLevel = document.getElementById("hudLevel");
+    const hudDifficulty = document.getElementById("hudDifficulty");
     const hudSpeed = document.getElementById("hudSpeed");
     const hudGravity = document.getElementById("hudGravity");
     const hudGravityItem = hudGravity ? hudGravity.closest(".hud-item") : null;
@@ -127,10 +128,11 @@
       }
 
       if (vehicle.hazardToastTimer > 0) {
+        const dmg = vehicle.lastDamageAmount || (vehicle.lastHazardType === "barrier" ? 15 : 5);
         if (vehicle.lastHazardType === "barrier") {
-          setToast("BARRIER IMPACT! (-15% HULL) — FLIP LANE", "is-warning");
+          setToast(`BARRIER IMPACT! (-${dmg}% HULL) — FLIP LANE`, "is-warning");
         } else {
-          setToast("SLIPPERY PATCH! (-5% HULL) — LOW GRIP", "is-hazard-slick");
+          setToast(`SLIPPERY PATCH! (-${dmg}% HULL) — LOW GRIP`, "is-hazard-slick");
         }
         return;
       }
@@ -188,7 +190,7 @@
         return;
       }
 
-      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.hasNextLevel ? 1 : 0}`;
+      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
       if (uiState.overlaySignature === sig) return;
       uiState.overlaySignature = sig;
 
@@ -221,6 +223,21 @@
             levelBar.appendChild(pill);
           }
           card.appendChild(levelBar);
+        }
+
+        if (Array.isArray(data.difficulties) && data.difficulties.length > 0) {
+          const diffBar = createEl("div", "overlay-selector");
+          for (const d of data.difficulties) {
+            const pill = createEl(
+              "button",
+              `selector-pill${d.key === data.difficultyKey ? " is-active" : ""}`,
+              `DIFFICULTY: ${d.label}`
+            );
+            pill.type = "button";
+            pill.addEventListener("click", () => onAction("selectDifficulty", d.key));
+            diffBar.appendChild(pill);
+          }
+          card.appendChild(diffBar);
         }
 
         const instructions = createEl("div", "overlay-instructions");
@@ -377,6 +394,10 @@
 
       if (hudLevel && meta.levelLabel) {
         hudLevel.textContent = meta.levelLabel;
+      }
+      if (hudDifficulty && meta.difficultyKey) {
+        hudDifficulty.textContent = meta.difficultyKey;
+        hudDifficulty.setAttribute("data-difficulty", meta.difficultyKey);
       }
 
       if (hudSpeed) {

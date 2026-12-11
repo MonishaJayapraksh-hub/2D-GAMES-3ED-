@@ -18,8 +18,10 @@
 
   const GravTrack = (window.GravTrack = window.GravTrack || {});
   const levels = GravTrack.Track && GravTrack.Track.getLevels ? GravTrack.Track.getLevels() : [];
+  const difficulties =
+    GravTrack.Track && GravTrack.Track.getDifficulties ? GravTrack.Track.getDifficulties() : [];
   let track = GravTrack.Track
-    ? GravTrack.Track.createLevel(0, LOGICAL_WIDTH, LOGICAL_HEIGHT)
+    ? GravTrack.Track.createLevel(0, LOGICAL_WIDTH, LOGICAL_HEIGHT, "NORMAL")
     : null;
   const inputController = GravTrack.Input ? GravTrack.Input.createInputController() : null;
   const hudController = GravTrack.HUD ? GravTrack.HUD.createHudController() : null;
@@ -36,6 +38,7 @@
     lastFrameMs: 0,
     rafId: 0,
     currentLevelIndex: 0,
+    difficultyKey: "NORMAL",
     campaignScore: 0,
     gameState: "START",
     timeRemaining: track ? track.parTime : 65,
@@ -78,12 +81,18 @@
     renderFrame();
   }
 
-  function loadLevel(levelIndex, nextState = "START") {
+  function loadLevel(levelIndex, nextState = "START", difficultyKey = state.difficultyKey) {
     if (!GravTrack.Track || !GravTrack.Vehicle) return;
     const count = Math.max(1, levels.length);
     const safeIdx = Math.max(0, Math.min(count - 1, levelIndex));
     state.currentLevelIndex = safeIdx;
-    track = GravTrack.Track.createLevel(safeIdx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    state.difficultyKey = difficultyKey || "NORMAL";
+    track = GravTrack.Track.createLevel(
+      safeIdx,
+      LOGICAL_WIDTH,
+      LOGICAL_HEIGHT,
+      state.difficultyKey
+    );
     vehicle = GravTrack.Vehicle.createVehicle(track);
 
     state.timeRemaining = track.parTime || 65;
@@ -149,7 +158,9 @@
     } else if (action === "resume") {
       togglePause();
     } else if (action === "selectLevel") {
-      loadLevel(payload, "START");
+      loadLevel(payload, "START", state.difficultyKey);
+    } else if (action === "selectDifficulty") {
+      loadLevel(state.currentLevelIndex, "START", payload);
     } else if (action === "nextLevel") {
       const nextIdx = Math.min(levels.length - 1, state.currentLevelIndex + 1);
       loadLevel(nextIdx, "PLAYING");
@@ -168,6 +179,7 @@
 
     hudController.update(vehicle, dt, {
       levelLabel: `${levelLabel}: ${track.name}`,
+      difficultyKey: state.difficultyKey,
       timeRemaining: state.timeRemaining,
       gameState: state.gameState,
       isMuted: audioController ? audioController.isMuted() : true,
@@ -182,6 +194,8 @@
         levelName: track.name,
         levelSubtitle: track.subtitle,
         levels,
+        difficulties,
+        difficultyKey: state.difficultyKey,
         hasNextLevel,
         campaignScore: state.campaignScore,
         score: vehicle.score,

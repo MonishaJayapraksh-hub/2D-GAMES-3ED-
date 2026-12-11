@@ -48,12 +48,22 @@
     const startIdx = Math.min(4, startSeg.samples.length - 2);
     const startSample = startSeg.samples[startIdx];
     const startPos = startSample.lowerCenter;
+    const diff = track.difficulty || {
+      key: "NORMAL",
+      speedMult: 1,
+      accelMult: 1,
+      turnMult: 1,
+      damageMult: 1,
+      scoreMult: 1,
+      centrifugalMult: 1
+    };
 
     return {
       x: startPos.x,
       y: startPos.y,
       angle: startSample.angle,
       speed: 0,
+      difficulty: diff,
       steerInput: 0,
       isAccelerating: false,
       isBraking: false,
@@ -174,9 +184,11 @@
         const acrossLimit = h.halfWidth + vehicle.radius - 2;
 
         if (Math.abs(localAlong) <= alongLimit && Math.abs(localAcross) <= acrossLimit) {
+          const dmg = Math.round(15 * (vehicle.difficulty ? vehicle.difficulty.damageMult : 1));
           vehicle.collisions += 1;
           vehicle.hazardCollisions += 1;
-          vehicle.integrity = Math.max(0, vehicle.integrity - 15);
+          vehicle.integrity = Math.max(0, vehicle.integrity - dmg);
+          vehicle.lastDamageAmount = dmg;
           vehicle.score = Math.max(0, vehicle.score - 25);
           vehicle.hazardFlashTimer = 0.5;
           vehicle.hazardStunTimer = 0.28;
@@ -203,9 +215,11 @@
         const acrossLimit = h.halfWidth + vehicle.radius - 2;
 
         if (Math.abs(localAlong) <= alongLimit && Math.abs(localAcross) <= acrossLimit) {
+          const dmg = Math.round(5 * (vehicle.difficulty ? vehicle.difficulty.damageMult : 1));
           vehicle.collisions += 1;
           vehicle.hazardCollisions += 1;
-          vehicle.integrity = Math.max(0, vehicle.integrity - 5);
+          vehicle.integrity = Math.max(0, vehicle.integrity - dmg);
+          vehicle.lastDamageAmount = dmg;
           vehicle.score = Math.max(0, vehicle.score - 15);
           vehicle.hazardFlashTimer = 0.45;
           vehicle.speed *= 0.46;
@@ -527,17 +541,21 @@
     vehicle.isBraking = brake && vehicle.speed > 5;
     vehicle.steerInput += (steerDir - vehicle.steerInput) * Math.min(1, stepDt * 14);
 
-    // Longitudinal speed update
+    // Longitudinal speed update scaled by difficulty preset
+    const diff = vehicle.difficulty || { speedMult: 1, accelMult: 1, turnMult: 1, scoreMult: 1, centrifugalMult: 1 };
     const slipSpeedFactor = vehicle.slipTimer > 0 ? 0.72 : 1;
+    const baseMaxFwd = VEHICLE_CONFIG.maxForwardSpeed * diff.speedMult;
     const maxFwd = (vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxForward
-      : VEHICLE_CONFIG.maxForwardSpeed) * slipSpeedFactor;
+      : baseMaxFwd) * slipSpeedFactor;
     const maxRev = vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxReverse
       : VEHICLE_CONFIG.maxReverseSpeed;
 
     if (accel && !brake) {
-      const accelGain = vehicle.isOffTrack ? VEHICLE_CONFIG.accelRate * 0.65 : VEHICLE_CONFIG.accelRate;
+      const accelGain =
+        (vehicle.isOffTrack ? VEHICLE_CONFIG.accelRate * 0.65 : VEHICLE_CONFIG.accelRate) *
+        diff.accelMult;
       vehicle.speed += accelGain * stepDt;
     } else if (brake && !accel) {
       const rate = vehicle.speed > 0 ? VEHICLE_CONFIG.brakeRate : VEHICLE_CONFIG.accelRate * 0.7;
@@ -608,9 +626,9 @@
     if (absSpeed > 3 && steerDir !== 0) {
       const authority = clamp(absSpeed / 70, 0.28, 1);
       const reverseSign = vehicle.speed >= -1 ? 1 : -1;
-      const activeTurnRate = vehicle.isOffTrack
+      const activeTurnRate = (vehicle.isOffTrack
         ? VEHICLE_CONFIG.offTrackTurnRate
-        : VEHICLE_CONFIG.turnRate;
+        : VEHICLE_CONFIG.turnRate) * diff.turnMult;
       vehicle.angle = wrapAngle(
         vehicle.angle + steerDir * reverseSign * activeTurnRate * authority * stepDt
       );
@@ -731,7 +749,11 @@
         let effectiveLateral = proj.lateral;
         if (!wasOffTrack && Math.abs(proj.curvature) > 0.0025 && absSpeed > 45) {
           const rawCentrifugal =
-            tangentSpeed * tangentSpeed * proj.curvature * VEHICLE_CONFIG.centrifugalFactor;
+            tangentSpeed *
+            tangentSpeed *
+            proj.curvature *
+            VEHICLE_CONFIG.centrifugalFactor *
+            diff.centrifugalMult;
           const driftScale = isApexMatch ? VEHICLE_CONFIG.apexDriftReduction : 1;
           effectiveLateral += rawCentrifugal * driftScale * stepDt;
         }
@@ -824,11 +846,11 @@
       );
 
       if (vehicle.progress > vehicle.maxProgress) {
-        vehicle.score += (vehicle.progress - vehicle.maxProgress) * 1000;
+        vehicle.score += (vehicle.progress - vehicle.maxProgress) * 1000 * diff.scoreMult;
         vehicle.maxProgress = vehicle.progress;
       }
       if (!vehicle.isOffTrack && vehicle.cornerState === "APEX" && absSpeed > 80) {
-        vehicle.score += 18 * stepDt;
+        vehicle.score += 18 * diff.scoreMult * stepDt;
       }
 
       if (vehicle.isOffTrack) {
