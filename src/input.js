@@ -15,6 +15,7 @@
     const keyMap = new Set();
     const pointerMap = new Set();
     let flipQueued = false;
+    let confirmQueued = false;
 
     function isCodeActive(codes) {
       for (const code of codes) {
@@ -31,6 +32,9 @@
       }
       if (e.code === "Space" && !e.repeat) {
         flipQueued = true;
+      }
+      if (e.code === "Enter" && !e.repeat) {
+        confirmQueued = true;
       }
       keyMap.add(e.code);
     }
@@ -98,13 +102,20 @@
           brake: isCodeActive(["ArrowDown", "KeyS", "PointerBrake"]),
           left: isCodeActive(["ArrowLeft", "KeyA"]),
           right: isCodeActive(["ArrowRight", "KeyD"]),
-          flip: flipQueued
+          flip: flipQueued,
+          confirm: confirmQueued
         };
       },
       consumeState() {
         const state = this.getState();
         flipQueued = false;
+        confirmQueued = false;
         return state;
+      },
+      clear() {
+        clearAll();
+        flipQueued = false;
+        confirmQueued = false;
       },
       destroy() {
         window.removeEventListener("keydown", onKeyDown);

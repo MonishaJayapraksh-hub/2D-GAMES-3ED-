@@ -22,7 +22,7 @@
     : null;
   const inputController = GravTrack.Input ? GravTrack.Input.createInputController() : null;
   const hudController = GravTrack.HUD ? GravTrack.HUD.createHudController() : null;
-  const vehicle = track && GravTrack.Vehicle ? GravTrack.Vehicle.createVehicle(track) : null;
+  let vehicle = track && GravTrack.Vehicle ? GravTrack.Vehicle.createVehicle(track) : null;
 
   const state = {
     logicalWidth: LOGICAL_WIDTH,
@@ -32,7 +32,11 @@
     displayHeight: LOGICAL_HEIGHT,
     elapsedTime: 0,
     lastFrameMs: 0,
-    rafId: 0
+    rafId: 0,
+    gameState: "START",
+    timeRemaining: track ? track.parTime : 65,
+    runTime: 0,
+    failReason: ""
   };
 
   function fitCanvasToStage() {
@@ -66,6 +70,87 @@
     renderFrame();
   }
 
+  function startOrRestartRace() {
+    if (!track || !GravTrack.Vehicle) return;
+    if (GravTrack.Track.resetCircuitState) {
+      GravTrack.Track.resetCircuitState(track);
+    }
+    vehicle = GravTrack.Vehicle.createVehicle(track);
+    state.timeRemaining = track.parTime || 65;
+    state.runTime = 0;
+    state.failReason = "";
+    state.gameState = "PLAYING";
+
+    if (inputController) {
+      inputController.clear();
+    }
+    if (hudController) {
+      hudController.reset();
+    }
+    syncUiState(0);
+  }
+
+  function handleOverlayAction(action) {
+    if (action === "start" || action === "restart") {
+      startOrRestartRace();
+    }
+  }
+
+  function syncUiState(dt = 0) {
+    if (!vehicle || !hudController) return;
+    hudController.update(vehicle, dt, {
+      levelLabel: "TRACK 1",
+      timeRemaining: state.timeRemaining,
+      gameState: state.gameState
+    });
+    hudController.renderOverlay(
+      state.gameState,
+      {
+        levelLabel: "TRACK 1",
+        score: vehicle.score,
+        runTime: state.runTime,
+        routeTaken: vehicle.chosenRoute || "MAIN",
+        hull: vehicle.integrity,
+        collisions: vehicle.collisions,
+        progress: vehicle.progress,
+        failReason: state.failReason
+      },
+      handleOverlayAction
+    );
+  }
+
+  function checkRaceCompletion() {
+    if (!vehicle || !track) return;
+
+    if (vehicle.integrity <= 0) {
+      state.gameState = "FAILED";
+      state.failReason = "HULL DESTROYED";
+      if (inputController) inputController.clear();
+      return;
+    }
+
+    if (state.timeRemaining <= 0) {
+      state.timeRemaining = 0;
+      state.gameState = "FAILED";
+      state.failReason = "TIME EXPIRED";
+      if (inputController) inputController.clear();
+      return;
+    }
+
+    if (
+      vehicle.activeSegmentId === "mainEnd" &&
+      !vehicle.isOffTrack &&
+      vehicle.trackS >= track.finishGate.s - 6
+    ) {
+      const timeBonus = Math.round(state.timeRemaining * 15);
+      const hullBonus = Math.round(vehicle.integrity * 5);
+      vehicle.score += timeBonus + hullBonus;
+      vehicle.progress = 1;
+      state.gameState = "FINISH";
+      if (inputController) inputController.clear();
+    }
+  }
+
   function renderFrame() {
     ctx.save();
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
@@ -88,10 +173,23 @@
 
     if (track && vehicle && inputController && GravTrack.Vehicle) {
       const inputState = inputController.consumeState();
-      GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
-      if (hudController) {
-        hudController.update(vehicle, dt, { levelLabel: "TRACK 1" });
+
+      if (state.gameState === "START") {
+        if (inputState.confirm || inputState.flip) {
+          startOrRestartRace();
+        }
+      } else if (state.gameState === "PLAYING") {
+        state.runTime += dt;
+        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+        GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
+        checkRaceCompletion();
+      } else if (state.gameState === "FINISH" || state.gameState === "FAILED") {
+        if (inputState.confirm) {
+          startOrRestartRace();
+        }
       }
+
+      syncUiState(dt);
     }
 
     renderFrame();
@@ -117,12 +215,11 @@
     }),
     getTrack: () => track,
     getVehicle: () => vehicle,
+    getGameState: () => state.gameState,
     redraw: renderFrame
   };
 
   fitCanvasToStage();
-  if (hudController && vehicle) {
-    hudController.update(vehicle, 0, { levelLabel: "TRACK 1" });
-  }
+  syncUiState(0);
   state.rafId = window.requestAnimationFrame(stepScene);
 })();

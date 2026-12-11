@@ -620,6 +620,7 @@
     return {
       width,
       height,
+      parTime: 65,
       halfWidth: TRACK_HALF_WIDTH,
       casingWidth: TRACK_CASING_WIDTH,
       lanes: {
@@ -648,8 +649,23 @@
     };
   }
 
+  function resetCircuitState(track) {
+    if (!track) return;
+    if (track.connectionPoints) {
+      for (let i = 0; i < track.connectionPoints.length; i++) {
+        track.connectionPoints[i].activeFlash = 0;
+      }
+    }
+    if (track.hazards) {
+      for (let i = 0; i < track.hazards.length; i++) {
+        track.hazards[i].hitFlash = 0;
+      }
+    }
+  }
+
   GravTrack.Track = {
     createCircuit,
+    resetCircuitState,
     projectPoint,
     projectPointOnSegment,
     getGlobalProgress,

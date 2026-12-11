@@ -3,6 +3,13 @@
 
   const GravTrack = (window.GravTrack = window.GravTrack || {});
 
+  function createEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
   function createHudController() {
     const stageWrap = document.getElementById("stageWrap");
     const hudLevel = document.getElementById("hudLevel");
@@ -17,14 +24,17 @@
     const hudIntegrityItem = hudIntegrity ? hudIntegrity.closest(".hud-item") : null;
     const hudCollisions = document.getElementById("hudCollisions");
     const hudCollisionsItem = hudCollisions ? hudCollisions.closest(".hud-item") : null;
+    const hudTime = document.getElementById("hudTime");
     const hudScore = document.getElementById("hudScore");
     const hudToast = document.getElementById("hudToast");
+    const gameOverlay = document.getElementById("gameOverlay");
 
     const uiState = {
       lastGravity: null,
       gravityPulseTimer: 0,
       wasOffTrack: false,
-      recoveryToastTimer: 0
+      recoveryToastTimer: 0,
+      overlaySignature: ""
     };
 
     function clearToastClasses() {
@@ -85,7 +95,14 @@
       }
     }
 
-    function updateToastFeedback(vehicle, dt) {
+    function updateToastFeedback(vehicle, dt, gameState) {
+      if (gameState !== "PLAYING") {
+        if (hudToast && hudToast.textContent !== "") {
+          setToast("", null);
+        }
+        return;
+      }
+
       if (vehicle.isOffTrack) {
         uiState.recoveryToastTimer = 0;
         setToast("OFF TRACK! STEER BACK TO TRACK", "is-warning");
@@ -155,6 +172,127 @@
       }
     }
 
+    function renderOverlay(gameState, data, onAction) {
+      if (!gameOverlay) return;
+
+      if (gameState === "PLAYING") {
+        if (uiState.overlaySignature !== "") {
+          uiState.overlaySignature = "";
+          gameOverlay.replaceChildren();
+        }
+        return;
+      }
+
+      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelLabel || ""}`;
+      if (uiState.overlaySignature === sig) return;
+      uiState.overlaySignature = sig;
+
+      const card = createEl("div", "overlay-card");
+      if (gameState === "FINISH") card.classList.add("is-finish");
+      if (gameState === "FAILED") card.classList.add("is-failed");
+
+      if (gameState === "START") {
+        card.appendChild(createEl("span", "overlay-badge", "GRAVITY TRACK RACER"));
+        card.appendChild(createEl("h1", "overlay-title", "GRAVTRACK"));
+        card.appendChild(
+          createEl(
+            "p",
+            "overlay-subtitle",
+            "Race to the finish gate before hull integrity or time runs out. Switch gravity to dodge hazards and grip tight corners."
+          )
+        );
+
+        const instructions = createEl("div", "overlay-instructions");
+        const lines = [
+          "Drive / Brake: W / S or Arrow Up / Down",
+          "Steer & Pick Split Route: A / D or Arrow Left / Right",
+          "Switch Gravity Surface: Space (or Flip Gravity)",
+          "Stay inside the track rails and avoid barriers & slick patches"
+        ];
+        for (const line of lines) {
+          instructions.appendChild(createEl("div", "", line));
+        }
+        card.appendChild(instructions);
+
+        const actions = createEl("div", "overlay-actions");
+        const startBtn = createEl("button", "overlay-btn", "START RACE");
+        startBtn.type = "button";
+        startBtn.addEventListener("click", () => onAction("start"));
+        actions.appendChild(startBtn);
+        card.appendChild(actions);
+      } else if (gameState === "FINISH") {
+        card.appendChild(createEl("span", "overlay-badge", "TRACK COMPLETE"));
+        card.appendChild(createEl("h2", "overlay-title", "FINISH GATE CROSSED"));
+        card.appendChild(
+          createEl(
+            "p",
+            "overlay-subtitle",
+            "Clean run! Time and remaining hull bonuses were added to your final score."
+          )
+        );
+
+        const stats = createEl("div", "overlay-stats");
+        const statPairs = [
+          ["FINAL SCORE", String(Math.round(data.score || 0))],
+          ["RUN TIME", `${(data.runTime || 0).toFixed(1)}s`],
+          ["ROUTE TAKEN", data.routeTaken || "MAIN"],
+          ["HULL / HITS", `${Math.round(data.hull || 0)}% / ${data.collisions || 0}`]
+        ];
+        for (const [label, value] of statPairs) {
+          const item = createEl("div", "overlay-stat");
+          item.appendChild(createEl("span", "overlay-stat-label", label));
+          item.appendChild(createEl("span", "overlay-stat-value", value));
+          stats.appendChild(item);
+        }
+        card.appendChild(stats);
+
+        const actions = createEl("div", "overlay-actions");
+        const againBtn = createEl("button", "overlay-btn", "RACE AGAIN");
+        againBtn.type = "button";
+        againBtn.addEventListener("click", () => onAction("restart"));
+        actions.appendChild(againBtn);
+        card.appendChild(actions);
+      } else if (gameState === "FAILED") {
+        card.appendChild(createEl("span", "overlay-badge", "RUN FAILED"));
+        card.appendChild(
+          createEl("h2", "overlay-title", data.failReason || "VEHICLE DISABLED")
+        );
+        card.appendChild(
+          createEl(
+            "p",
+            "overlay-subtitle",
+            data.failReason === "TIME EXPIRED"
+              ? "Time ran out before reaching the finish gate. Switch lanes early and keep momentum!"
+              : "Hull integrity reached 0%. Flip gravity with Space to dodge barriers and stay inside the track rails."
+          )
+        );
+
+        const stats = createEl("div", "overlay-stats");
+        const statPairs = [
+          ["PROGRESS", `${Math.round((data.progress || 0) * 100)}%`],
+          ["SCORE", String(Math.round(data.score || 0))],
+          ["ROUTE", data.routeTaken || "MAIN"],
+          ["COLLISIONS", String(data.collisions || 0)]
+        ];
+        for (const [label, value] of statPairs) {
+          const item = createEl("div", "overlay-stat");
+          item.appendChild(createEl("span", "overlay-stat-label", label));
+          item.appendChild(createEl("span", "overlay-stat-value", value));
+          stats.appendChild(item);
+        }
+        card.appendChild(stats);
+
+        const actions = createEl("div", "overlay-actions");
+        const retryBtn = createEl("button", "overlay-btn", "TRY AGAIN");
+        retryBtn.type = "button";
+        retryBtn.addEventListener("click", () => onAction("restart"));
+        actions.appendChild(retryBtn);
+        card.appendChild(actions);
+      }
+
+      gameOverlay.replaceChildren(card);
+    }
+
     function update(vehicle, dt = 0, meta = {}) {
       if (!vehicle) return;
 
@@ -162,7 +300,6 @@
         hudLevel.textContent = meta.levelLabel;
       }
 
-      // Speed readout + speed state attribute
       if (hudSpeed) {
         const absSpd = Math.round(Math.abs(vehicle.speed));
         hudSpeed.textContent = String(absSpd);
@@ -175,7 +312,6 @@
         }
       }
 
-      // Gravity direction readout + pulse feedback
       if (hudGravity) {
         if (uiState.lastGravity !== vehicle.gravity) {
           hudGravity.textContent = vehicle.gravity === "UP" ? "▲ UP" : "▼ DOWN";
@@ -195,10 +331,8 @@
         }
       }
 
-      // Route display
       updateRouteDisplay(vehicle);
 
-      // Track progress bar + percentage
       const pct = Math.round(vehicle.progress * 100);
       if (hudProgress) {
         hudProgress.textContent = `${pct}%`;
@@ -207,7 +341,6 @@
         hudProgressFill.style.width = `${pct}%`;
       }
 
-      // Hull integrity & collision count
       if (hudIntegrity) {
         const hull = Math.round(vehicle.integrity);
         hudIntegrity.textContent = `${hull}%`;
@@ -233,20 +366,31 @@
         }
       }
 
+      if (hudTime && meta.timeRemaining !== undefined) {
+        const t = Math.max(0, meta.timeRemaining);
+        hudTime.textContent = `${t.toFixed(1)}s`;
+        if (t <= 7) {
+          hudTime.setAttribute("data-time", "danger");
+        } else if (t <= 15) {
+          hudTime.setAttribute("data-time", "warn");
+        } else {
+          hudTime.removeAttribute("data-time");
+        }
+      }
+
       if (hudScore) {
         hudScore.textContent = String(Math.max(0, Math.round(vehicle.score || 0)));
       }
 
-      // Stage border alerts & toast message
       if (stageWrap) {
-        stageWrap.classList.toggle("is-off-track", vehicle.isOffTrack);
+        stageWrap.classList.toggle("is-off-track", meta.gameState === "PLAYING" && vehicle.isOffTrack);
         stageWrap.classList.toggle(
           "is-hazard-hit",
-          !vehicle.isOffTrack && vehicle.hazardFlashTimer > 0
+          meta.gameState === "PLAYING" && !vehicle.isOffTrack && vehicle.hazardFlashTimer > 0
         );
       }
 
-      updateToastFeedback(vehicle, dt);
+      updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING");
       uiState.wasOffTrack = vehicle.isOffTrack;
     }
 
@@ -255,15 +399,20 @@
       uiState.gravityPulseTimer = 0;
       uiState.wasOffTrack = false;
       uiState.recoveryToastTimer = 0;
+      uiState.overlaySignature = "";
       if (hudGravityItem) hudGravityItem.classList.remove("is-pulse");
       if (stageWrap) {
         stageWrap.classList.remove("is-off-track", "is-hazard-hit");
+      }
+      if (gameOverlay) {
+        gameOverlay.replaceChildren();
       }
       setToast("", null);
     }
 
     return {
       update,
+      renderOverlay,
       reset,
       setToast
     };
