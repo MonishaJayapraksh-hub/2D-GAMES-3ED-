@@ -138,12 +138,16 @@
       }
 
       if (vehicle.routeToastTimer > 0) {
-        const nameA = (routeMeta && routeMeta.routeA && routeMeta.routeA.name) || "RIDGE";
-        const nameB = (routeMeta && routeMeta.routeB && routeMeta.routeB.name) || "VALLEY";
+        const metaA = routeMeta && routeMeta.routeA;
+        const metaB = routeMeta && routeMeta.routeB;
+        const nameA = (metaA && metaA.name) || "RIDGE";
+        const nameB = (metaB && metaB.name) || "VALLEY";
+        const traitA = (metaA && metaA.trait) || "EXPRESS";
+        const traitB = (metaB && metaB.trait) || "STEADY";
         setToast(
           vehicle.chosenRoute === "ROUTE A"
-            ? `ROUTE A SELECTED: ${nameA}`
-            : `ROUTE B SELECTED: ${nameB}`,
+            ? `ROUTE A: ${nameA} • ${traitA}`
+            : `ROUTE B: ${nameB} • ${traitB}`,
           "is-route-choice"
         );
         return;

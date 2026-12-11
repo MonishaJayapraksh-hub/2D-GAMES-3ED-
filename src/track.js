@@ -860,20 +860,28 @@
       forkPoint: forkSample,
       mergePoint: mergeSample,
       routeMeta: {
-        mainStart: { label: "MAIN", color: "#38bdf8" },
+        mainStart: { label: "MAIN", color: "#38bdf8", speedMult: 1, gripMult: 1, scoreMult: 1 },
         routeA: {
           label: "ROUTE A",
           shortLabel: "A",
           name: layout.routeNames.A,
-          color: "#38bdf8"
+          trait: "EXPRESS (+SCORE)",
+          color: "#38bdf8",
+          speedMult: difficultyKey === "HARD" ? 1.1 : 1.07,
+          gripMult: 0.92,
+          scoreMult: 1.25
         },
         routeB: {
           label: "ROUTE B",
           shortLabel: "B",
           name: layout.routeNames.B,
-          color: "#2dd4bf"
+          trait: "STEADY (+GRIP)",
+          color: "#2dd4bf",
+          speedMult: 0.98,
+          gripMult: 1.18,
+          scoreMult: 1.0
         },
-        mainEnd: { label: "MAIN", color: "#2dd4bf" }
+        mainEnd: { label: "MAIN", color: "#2dd4bf", speedMult: 1, gripMult: 1, scoreMult: 1 }
       },
       connectionPoints,
       hazards,

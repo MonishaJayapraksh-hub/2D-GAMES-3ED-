@@ -541,10 +541,15 @@
     vehicle.isBraking = brake && vehicle.speed > 5;
     vehicle.steerInput += (steerDir - vehicle.steerInput) * Math.min(1, stepDt * 14);
 
-    // Longitudinal speed update scaled by difficulty preset
+    // Longitudinal speed update scaled by difficulty preset and active route profile
     const diff = vehicle.difficulty || { speedMult: 1, accelMult: 1, turnMult: 1, scoreMult: 1, centrifugalMult: 1 };
+    const activeRouteMeta = (track.routeMeta && track.routeMeta[vehicle.activeSegmentId]) || {
+      speedMult: 1,
+      gripMult: 1,
+      scoreMult: 1
+    };
     const slipSpeedFactor = vehicle.slipTimer > 0 ? 0.72 : 1;
-    const baseMaxFwd = VEHICLE_CONFIG.maxForwardSpeed * diff.speedMult;
+    const baseMaxFwd = VEHICLE_CONFIG.maxForwardSpeed * diff.speedMult * (activeRouteMeta.speedMult || 1);
     const maxFwd = (vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxForward
       : baseMaxFwd) * slipSpeedFactor;
@@ -753,7 +758,7 @@
             tangentSpeed *
             proj.curvature *
             VEHICLE_CONFIG.centrifugalFactor *
-            diff.centrifugalMult;
+            (diff.centrifugalMult / (activeRouteMeta.gripMult || 1));
           const driftScale = isApexMatch ? VEHICLE_CONFIG.apexDriftReduction : 1;
           effectiveLateral += rawCentrifugal * driftScale * stepDt;
         }
@@ -845,12 +850,14 @@
         proj.t
       );
 
+      const routeScoreMult = activeRouteMeta.scoreMult || 1;
       if (vehicle.progress > vehicle.maxProgress) {
-        vehicle.score += (vehicle.progress - vehicle.maxProgress) * 1000 * diff.scoreMult;
+        vehicle.score +=
+          (vehicle.progress - vehicle.maxProgress) * 1000 * diff.scoreMult * routeScoreMult;
         vehicle.maxProgress = vehicle.progress;
       }
       if (!vehicle.isOffTrack && vehicle.cornerState === "APEX" && absSpeed > 80) {
-        vehicle.score += 18 * diff.scoreMult * stepDt;
+        vehicle.score += 18 * diff.scoreMult * routeScoreMult * stepDt;
       }
 
       if (vehicle.isOffTrack) {
