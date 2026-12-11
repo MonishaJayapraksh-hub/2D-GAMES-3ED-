@@ -490,16 +490,51 @@ body {
 
 .overlay-instructions {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0 0 18px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: rgba(18, 29, 52, 0.85);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(18, 29, 52, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   text-align: left;
   font-size: 0.8rem;
-  line-height: 1.4;
+  line-height: 1.45;
+  color: #dbeafe;
+}
+
+.instruction-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.instruction-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.key-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(8, 15, 29, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.instruction-note {
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
+  font-size: 0.76rem;
 }
 
 .overlay-stats {

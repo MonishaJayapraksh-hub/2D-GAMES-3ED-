@@ -31,6 +31,7 @@
     let pauseQueued = false;
     let restartQueued = false;
     let soundToggleQueued = false;
+    let helpToggleQueued = false;
 
     function isPointerCodeActive(code) {
       for (const activeCode of activePointerButtons.values()) {
@@ -76,6 +77,9 @@
       }
       if (e.code === "KeyM" && !e.repeat) {
         soundToggleQueued = true;
+      }
+      if (e.code === "KeyH" && !e.repeat) {
+        helpToggleQueued = true;
       }
 
       keyMap.add(e.code);
@@ -220,6 +224,9 @@
     bindTapButton("btnSound", () => {
       soundToggleQueued = true;
     });
+    bindTapButton("btnHelp", () => {
+      helpToggleQueued = true;
+    });
 
     const canvas = document.getElementById("gameCanvas");
     const controlsBar = document.getElementById("controlsBar");
@@ -245,7 +252,8 @@
           confirm: confirmQueued,
           pause: pauseQueued,
           restart: restartQueued,
-          soundToggle: soundToggleQueued
+          soundToggle: soundToggleQueued,
+          helpToggle: helpToggleQueued
         };
       },
       consumeState() {
@@ -255,6 +263,7 @@
         pauseQueued = false;
         restartQueued = false;
         soundToggleQueued = false;
+        helpToggleQueued = false;
         return state;
       },
       clear() {
@@ -264,6 +273,7 @@
         pauseQueued = false;
         restartQueued = false;
         soundToggleQueued = false;
+        helpToggleQueued = false;
       },
       destroy() {
         window.removeEventListener("keydown", onKeyDown);

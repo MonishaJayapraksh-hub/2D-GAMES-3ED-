@@ -32,6 +32,37 @@
     const btnPause = document.getElementById("btnPause");
     const btnRestart = document.getElementById("btnRestart");
     const btnSound = document.getElementById("btnSound");
+    const btnHelp = document.getElementById("btnHelp");
+
+    function buildControlInstructions() {
+      const box = createEl("div", "overlay-instructions");
+      const rows = [
+        ["Drive / Brake", ["W / S", "↑ / ↓", "DRIVE / BRAKE"]],
+        ["Steer & Choose Split", ["A / D", "← / →", "◄ / ►"]],
+        ["Flip Gravity Lane", ["Space / G", "FLIP / Tap Track"]],
+        ["Pause / Restart / Mute", ["P", "R", "M"]]
+      ];
+
+      for (const [label, keys] of rows) {
+        const row = createEl("div", "instruction-row");
+        row.appendChild(createEl("span", "", label));
+        const keyGroup = createEl("span", "instruction-keys");
+        for (const k of keys) {
+          keyGroup.appendChild(createEl("kbd", "key-chip", k));
+        }
+        row.appendChild(keyGroup);
+        box.appendChild(row);
+      }
+
+      box.appendChild(
+        createEl(
+          "div",
+          "instruction-note",
+          "Flip between UPPER (▲) and LOWER (▼) surfaces to dodge barriers & slick patches and grip sharp turns. Steer Left/Right at the fork for Route A or Route B."
+        )
+      );
+      return box;
+    }
 
     const uiState = {
       lastGravity: null,
@@ -186,7 +217,7 @@
     function renderOverlay(gameState, data, onAction) {
       if (!gameOverlay) return;
 
-      if (gameState === "PLAYING") {
+      if (gameState === "PLAYING" && !data.showHelp) {
         if (uiState.overlaySignature !== "") {
           uiState.overlaySignature = "";
           gameOverlay.replaceChildren();
@@ -194,15 +225,33 @@
         return;
       }
 
-      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
+      const sig = `${gameState}:${data.showHelp ? 1 : 0}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
       if (uiState.overlaySignature === sig) return;
       uiState.overlaySignature = sig;
 
       const card = createEl("div", "overlay-card");
-      if (gameState === "FINISH") card.classList.add("is-finish");
-      if (gameState === "FAILED") card.classList.add("is-failed");
+      if (gameState === "FINISH" && !data.showHelp) card.classList.add("is-finish");
+      if (gameState === "FAILED" && !data.showHelp) card.classList.add("is-failed");
 
-      if (gameState === "START") {
+      if (data.showHelp) {
+        card.appendChild(createEl("span", "overlay-badge", "CONTROLS & GUIDE"));
+        card.appendChild(createEl("h2", "overlay-title", "HOW TO PLAY"));
+        card.appendChild(
+          createEl(
+            "p",
+            "overlay-subtitle",
+            "Master gravity switching and cornering across all connected track lanes."
+          )
+        );
+        card.appendChild(buildControlInstructions());
+
+        const actions = createEl("div", "overlay-actions");
+        const closeBtn = createEl("button", "overlay-btn", "BACK TO GAME");
+        closeBtn.type = "button";
+        closeBtn.addEventListener("click", () => onAction("closeHelp"));
+        actions.appendChild(closeBtn);
+        card.appendChild(actions);
+      } else if (gameState === "START") {
         card.appendChild(createEl("span", "overlay-badge", "GRAVITY TRACK RACER"));
         card.appendChild(createEl("h1", "overlay-title", "GRAVTRACK"));
         card.appendChild(
@@ -244,17 +293,7 @@
           card.appendChild(diffBar);
         }
 
-        const instructions = createEl("div", "overlay-instructions");
-        const lines = [
-          "Drive / Brake: W / S or Arrow Up / Down",
-          "Steer & Pick Split Route: A / D or Arrow Left / Right",
-          "Switch Gravity Surface: Space (or Flip Gravity)",
-          "Stay inside the track rails and avoid barriers & slick patches"
-        ];
-        for (const line of lines) {
-          instructions.appendChild(createEl("div", "", line));
-        }
-        card.appendChild(instructions);
+        card.appendChild(buildControlInstructions());
 
         const actions = createEl("div", "overlay-actions");
         const startBtn = createEl("button", "overlay-btn", `START ${data.levelLabel || "RACE"}`);
@@ -287,6 +326,7 @@
           stats.appendChild(item);
         }
         card.appendChild(stats);
+        card.appendChild(buildControlInstructions());
 
         const actions = createEl("div", "overlay-actions");
         const resumeBtn = createEl("button", "overlay-btn", "RESUME");
@@ -508,6 +548,10 @@
         btnSound.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
         btnSound.setAttribute("data-muted", String(muted));
         btnSound.setAttribute("aria-pressed", String(!muted));
+      }
+      if (btnHelp && meta.showHelp !== undefined) {
+        btnHelp.setAttribute("aria-pressed", String(Boolean(meta.showHelp)));
+        btnHelp.textContent = meta.showHelp ? "CLOSE" : "HELP";
       }
 
       updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING", meta.routeMeta);

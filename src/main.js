@@ -41,6 +41,8 @@
     difficultyKey: "NORMAL",
     campaignScore: 0,
     gameState: "START",
+    showHelp: false,
+    helpPausedFromPlaying: false,
     timeRemaining: track ? track.parTime : 65,
     runTime: 0,
     failReason: "",
@@ -108,6 +110,8 @@
     state.timeRemaining = track.parTime || 65;
     state.runTime = 0;
     state.failReason = "";
+    state.showHelp = false;
+    state.helpPausedFromPlaying = false;
     state.lastSwitchCount = 0;
     state.lastBoundaryCount = 0;
     state.lastHazardCount = 0;
@@ -132,6 +136,8 @@
     state.timeRemaining = track.parTime || 65;
     state.runTime = 0;
     state.failReason = "";
+    state.showHelp = false;
+    state.helpPausedFromPlaying = false;
     state.lastSwitchCount = 0;
     state.lastBoundaryCount = 0;
     state.lastHazardCount = 0;
@@ -162,11 +168,31 @@
     }
   }
 
+  function toggleHelp() {
+    if (state.showHelp) {
+      state.showHelp = false;
+      if (state.helpPausedFromPlaying && state.gameState === "PAUSED") {
+        state.gameState = "PLAYING";
+      }
+      state.helpPausedFromPlaying = false;
+    } else {
+      state.helpPausedFromPlaying = state.gameState === "PLAYING";
+      if (state.gameState === "PLAYING") {
+        state.gameState = "PAUSED";
+      }
+      state.showHelp = true;
+    }
+    if (inputController) inputController.clear();
+    syncUiState(0);
+  }
+
   function handleOverlayAction(action, payload) {
     if (action === "start" || action === "restart") {
       startOrRestartRace();
     } else if (action === "resume") {
       togglePause();
+    } else if (action === "closeHelp") {
+      toggleHelp();
     } else if (action === "selectLevel") {
       loadLevel(payload, "START", state.difficultyKey);
     } else if (action === "selectDifficulty") {
@@ -193,12 +219,14 @@
       timeRemaining: state.timeRemaining,
       gameState: state.gameState,
       isMuted: audioController ? audioController.isMuted() : true,
+      showHelp: state.showHelp,
       routeMeta: track.routeMeta
     });
 
     hudController.renderOverlay(
       state.gameState,
       {
+        showHelp: state.showHelp,
         levelIndex: state.currentLevelIndex,
         levelLabel,
         levelName: track.name,
@@ -311,8 +339,15 @@
       if (inputState.soundToggle && audioController) {
         audioController.toggleMute();
       }
+      if (inputState.helpToggle) {
+        toggleHelp();
+      }
 
-      if (state.gameState === "START") {
+      if (state.showHelp) {
+        if (inputState.confirm || inputState.pause) {
+          toggleHelp();
+        }
+      } else if (state.gameState === "START") {
         if (inputState.confirm || inputState.flip) {
           startOrRestartRace();
         }
