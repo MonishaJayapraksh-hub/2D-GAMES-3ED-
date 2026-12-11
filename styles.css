@@ -44,8 +44,9 @@ body {
   height: 100vh;
   height: 100dvh;
   max-height: 100dvh;
-  padding: 10px 14px;
-  gap: 10px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 8px;
   overflow: hidden;
 }
 
@@ -428,6 +429,9 @@ body {
 
 .overlay-card {
   width: min(460px, 100%);
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 22px 24px;
   border-radius: 16px;
   background: rgba(11, 19, 36, 0.96);
@@ -652,51 +656,187 @@ body {
   color: var(--text-muted);
 }
 
+@media (max-width: 960px) {
+  .controls-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   .game-shell {
-    padding: 8px;
-    gap: 8px;
+    padding: 6px 8px;
+    gap: 6px;
   }
 
   .hud-bar {
     padding: 6px 10px;
-    gap: 6px 10px;
+    gap: 6px 8px;
   }
 
   .hud-item {
-    padding: 3px 8px;
+    padding: 3px 7px;
   }
 
   .progress-track {
-    width: 48px;
-  }
-
-  .controls-hint {
-    display: none;
+    width: 44px;
   }
 
   .controls-bar {
-    padding: 8px 10px;
+    padding: 7px 10px;
+    gap: 8px;
   }
 
   .ctrl-btn {
-    padding: 10px 14px;
-    min-width: 72px;
+    padding: 10px 12px;
+    min-width: 68px;
+    min-height: 42px;
   }
 }
 
-@media (max-height: 600px) {
-  .game-shell {
-    padding: 6px 10px;
+@media (max-width: 640px) {
+  .hud-bar {
+    padding: 6px 8px;
     gap: 6px;
   }
 
-  .hud-bar,
+  .hud-brand {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .hud-level {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.72rem;
+  }
+
+  .hud-btn {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+  }
+
+  .hud-metrics {
+    order: 3;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
+  }
+
+  .hud-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 4px 3px;
+    text-align: center;
+  }
+
+  .hud-label {
+    font-size: 0.56rem;
+  }
+
+  .hud-value {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .hud-unit,
+  .progress-track {
+    display: none;
+  }
+
+  .hud-toast {
+    top: 6px;
+    padding: 4px 10px;
+    font-size: 0.7rem;
+  }
+
   .controls-bar {
-    padding: 5px 10px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .touch-group {
+    gap: 5px;
+    flex: 1 1 auto;
+  }
+
+  .touch-drive {
+    justify-content: flex-end;
   }
 
   .ctrl-btn {
-    padding: 6px 12px;
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 10px 5px;
+    min-height: 44px;
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+  }
+
+  .overlay-card {
+    padding: 16px 14px;
+  }
+
+  .overlay-title {
+    font-size: 1.25rem;
+  }
+}
+
+@media (max-height: 540px) {
+  .game-shell {
+    padding: 4px 8px;
+    gap: 5px;
+  }
+
+  .hud-bar {
+    padding: 4px 8px;
+    gap: 4px 8px;
+  }
+
+  .hud-metrics {
+    display: flex;
+    order: 0;
+    width: auto;
+    gap: 4px 6px;
+  }
+
+  .hud-item {
+    flex-direction: row;
+    padding: 2px 6px;
+  }
+
+  .controls-bar {
+    padding: 4px 8px;
+  }
+
+  .ctrl-btn {
+    padding: 7px 10px;
+    min-height: 36px;
+  }
+
+  .overlay-card {
+    padding: 12px 16px;
+  }
+
+  .overlay-title {
+    font-size: 1.15rem;
+    margin-bottom: 4px;
+  }
+
+  .overlay-subtitle {
+    margin-bottom: 10px;
+    font-size: 0.78rem;
+  }
+
+  .overlay-instructions {
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    font-size: 0.74rem;
   }
 }
