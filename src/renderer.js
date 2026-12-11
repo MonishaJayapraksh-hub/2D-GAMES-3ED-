@@ -440,6 +440,7 @@
         ctx.translate(s.x, s.y);
         ctx.rotate(s.angle);
 
+        // Upper lane chevron (local -Y is +N) + upper guide dot
         ctx.strokeStyle = `rgba(125, 211, 252, ${wave.toFixed(3)})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -448,11 +449,14 @@
         ctx.lineTo(-4, -centerOffset + 4);
         ctx.stroke();
 
+        // Lower lane chevron + distinct transverse grip tick (local +Y is -N)
         ctx.strokeStyle = `rgba(94, 234, 212, ${wave.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(-4, centerOffset - 4);
         ctx.lineTo(3, centerOffset);
         ctx.lineTo(-4, centerOffset + 4);
+        ctx.moveTo(-7, centerOffset - 6);
+        ctx.lineTo(-7, centerOffset + 6);
         ctx.stroke();
 
         ctx.restore();
@@ -752,6 +756,16 @@
         ctx.arc(0, -h.halfWidth, 3, 0, Math.PI * 2);
         ctx.arc(0, h.halfWidth, 3, 0, Math.PI * 2);
         ctx.fill();
+
+        // High-contrast X caution glyph (readable without color)
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, -3.5);
+        ctx.lineTo(3.5, 3.5);
+        ctx.moveTo(3.5, -3.5);
+        ctx.lineTo(-3.5, 3.5);
+        ctx.stroke();
       } else {
         // Slippery cryo-gel / oil patch
         ctx.fillStyle = `rgba(168, 85, 247, ${(0.28 + flash * 0.25).toFixed(3)})`;
@@ -777,13 +791,16 @@
         ctx.fill();
         ctx.stroke();
 
-        // Shimmering wavy slip lines
-        ctx.strokeStyle = `rgba(243, 232, 255, ${(0.45 + 0.35 * pulse).toFixed(3)})`;
+        // Shimmering double wavy slip lines (distinct pattern without color)
+        ctx.strokeStyle = `rgba(243, 232, 255, ${(0.55 + 0.35 * pulse).toFixed(3)})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.moveTo(-10, -2);
-        ctx.quadraticCurveTo(-3, -6, 3, -1);
-        ctx.quadraticCurveTo(9, 4, 14, -1);
+        ctx.moveTo(-11, -3);
+        ctx.quadraticCurveTo(-4, -7, 2, -2);
+        ctx.quadraticCurveTo(8, 3, 14, -2);
+        ctx.moveTo(-10, 3);
+        ctx.quadraticCurveTo(-3, -1, 3, 4);
+        ctx.quadraticCurveTo(9, 8, 13, 3);
         ctx.stroke();
       }
 
@@ -873,20 +890,26 @@
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
 
-    // Upper lane swatch
+    // Upper lane swatch (triangle UP)
     ctx.fillStyle = "#38bdf8";
     ctx.beginPath();
-    ctx.arc(x + 16, y + h * 0.5, 4, 0, Math.PI * 2);
+    ctx.moveTo(x + 16, y + h * 0.5 - 4.5);
+    ctx.lineTo(x + 20.5, y + h * 0.5 + 3.5);
+    ctx.lineTo(x + 11.5, y + h * 0.5 + 3.5);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#e2e8f0";
+    ctx.fillStyle = "#f1f5f9";
     ctx.fillText("UPPER LANE", x + 26, y + h * 0.5 + 0.5);
 
-    // Lower lane swatch
+    // Lower lane swatch (triangle DOWN)
     ctx.fillStyle = "#2dd4bf";
     ctx.beginPath();
-    ctx.arc(x + 122, y + h * 0.5, 4, 0, Math.PI * 2);
+    ctx.moveTo(x + 122, y + h * 0.5 + 4.5);
+    ctx.lineTo(x + 126.5, y + h * 0.5 - 3.5);
+    ctx.lineTo(x + 117.5, y + h * 0.5 - 3.5);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#e2e8f0";
+    ctx.fillStyle = "#f1f5f9";
     ctx.fillText("LOWER LANE", x + 132, y + h * 0.5 + 0.5);
 
     // Switch link diamond icon
@@ -1350,6 +1373,16 @@
     ctx.beginPath();
     ctx.arc(1.2, -0.5, 3.5, -Math.PI * 0.85, -Math.PI * 0.15);
     ctx.stroke();
+
+    // High-contrast polarity arrow on hood (UP = ▲ pointing -Y, DOWN = ▼ pointing +Y)
+    const dirY = vehicle.gravity === "UP" ? -1 : 1;
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(8.5, dirY * 2.5);
+    ctx.lineTo(6.5, -dirY * 1.4);
+    ctx.lineTo(10.5, -dirY * 1.4);
+    ctx.closePath();
+    ctx.fill();
 
     // Front headlights
     ctx.fillStyle = "#f8fafc";

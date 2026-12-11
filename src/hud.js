@@ -69,7 +69,8 @@
       gravityPulseTimer: 0,
       wasOffTrack: false,
       recoveryToastTimer: 0,
-      overlaySignature: ""
+      overlaySignature: "",
+      lastOverlayMode: ""
     };
 
     function clearToastClasses() {
@@ -97,7 +98,7 @@
       if (!hudRoute) return;
 
       if (vehicle.isOffTrack) {
-        hudRoute.textContent = "OFF TRACK";
+        hudRoute.textContent = "! OFF TRACK";
         hudRoute.setAttribute("data-route", "OFF_TRACK");
         if (hudRouteItem) {
           hudRouteItem.classList.add("is-warning");
@@ -112,14 +113,14 @@
       }
 
       if (vehicle.activeSegmentId === "routeA") {
-        hudRoute.textContent = "ROUTE A";
+        hudRoute.textContent = "◄ ROUTE A";
         hudRoute.setAttribute("data-route", "ROUTE_A");
       } else if (vehicle.activeSegmentId === "routeB") {
-        hudRoute.textContent = "ROUTE B";
+        hudRoute.textContent = "► ROUTE B";
         hudRoute.setAttribute("data-route", "ROUTE_B");
       } else if (vehicle.activeSegmentId === "mainEnd" && vehicle.chosenRoute) {
         const tag = vehicle.chosenRoute === "ROUTE A" ? "A" : "B";
-        hudRoute.textContent = `MAIN • ${tag}`;
+        hudRoute.textContent = `MAIN (${tag})`;
         hudRoute.setAttribute(
           "data-route",
           vehicle.chosenRoute === "ROUTE A" ? "ROUTE_A" : "ROUTE_B"
@@ -140,7 +141,7 @@
 
       if (vehicle.isOffTrack) {
         uiState.recoveryToastTimer = 0;
-        setToast("OFF TRACK! STEER BACK TO TRACK", "is-warning");
+        setToast("⚠ OFF TRACK! STEER BACK TO TRACK", "is-warning");
         return;
       }
 
@@ -151,7 +152,7 @@
       if (uiState.recoveryToastTimer > 0) {
         uiState.recoveryToastTimer = Math.max(0, uiState.recoveryToastTimer - dt);
         if (uiState.recoveryToastTimer > 0) {
-          setToast("BACK ON TRACK", "is-recovery");
+          setToast("✓ BACK ON TRACK", "is-recovery");
         } else {
           setToast("", null);
         }
@@ -161,9 +162,9 @@
       if (vehicle.hazardToastTimer > 0) {
         const dmg = vehicle.lastDamageAmount || (vehicle.lastHazardType === "barrier" ? 15 : 5);
         if (vehicle.lastHazardType === "barrier") {
-          setToast(`BARRIER IMPACT! (-${dmg}% HULL) — FLIP LANE`, "is-warning");
+          setToast(`✕ BARRIER HIT! (-${dmg}% HULL) — FLIP LANE`, "is-warning");
         } else {
-          setToast(`SLIPPERY PATCH! (-${dmg}% HULL) — LOW GRIP`, "is-hazard-slick");
+          setToast(`≈ SLIPPERY PATCH! (-${dmg}% HULL) — LOW GRIP`, "is-hazard-slick");
         }
         return;
       }
@@ -177,25 +178,25 @@
         const traitB = (metaB && metaB.trait) || "STEADY";
         setToast(
           vehicle.chosenRoute === "ROUTE A"
-            ? `ROUTE A: ${nameA} • ${traitA}`
-            : `ROUTE B: ${nameB} • ${traitB}`,
+            ? `◄ ROUTE A: ${nameA} • ${traitA}`
+            : `► ROUTE B: ${nameB} • ${traitB}`,
           "is-route-choice"
         );
         return;
       }
 
       if (vehicle.rejoinToastTimer > 0) {
-        setToast("REJOINED MAIN TRACK", "is-recovery");
+        setToast("✓ REJOINED MAIN TRACK", "is-recovery");
         return;
       }
 
       if (vehicle.isNearSplit) {
         if (vehicle.forkIntent === "routeA") {
-          setToast("SPLIT: TAKING ROUTE A (LEFT)", "is-route-choice");
+          setToast("◄ SPLIT: TAKING ROUTE A (LEFT)", "is-route-choice");
         } else if (vehicle.forkIntent === "routeB") {
-          setToast("SPLIT: TAKING ROUTE B (RIGHT)", "is-route-choice");
+          setToast("► SPLIT: TAKING ROUTE B (RIGHT)", "is-route-choice");
         } else {
-          setToast("SPLIT AHEAD — STEER LEFT (A) OR RIGHT (D)", "is-route-choice");
+          setToast("⇄ SPLIT AHEAD — STEER LEFT (A) OR RIGHT (D)", "is-route-choice");
         }
         return;
       }
@@ -203,7 +204,7 @@
       if (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT") {
         const isApex = vehicle.cornerState === "APEX";
         setToast(
-          isApex ? "APEX GRIP" : "CORNER DRIFT — FLIP FOR APEX",
+          isApex ? "★ APEX GRIP" : "» CORNER DRIFT — FLIP FOR APEX",
           isApex ? "is-corner-apex" : "is-corner-drift"
         );
         return;
@@ -220,16 +221,22 @@
       if (gameState === "PLAYING" && !data.showHelp) {
         if (uiState.overlaySignature !== "") {
           uiState.overlaySignature = "";
+          uiState.lastOverlayMode = "";
           gameOverlay.replaceChildren();
         }
         return;
       }
 
-      const sig = `${gameState}:${data.showHelp ? 1 : 0}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
+      const modeKey = `${gameState}:${data.showHelp ? 1 : 0}`;
+      const sig = `${modeKey}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
       if (uiState.overlaySignature === sig) return;
       uiState.overlaySignature = sig;
+      const modeChanged = uiState.lastOverlayMode !== modeKey;
+      uiState.lastOverlayMode = modeKey;
 
       const card = createEl("div", "overlay-card");
+      card.setAttribute("role", "dialog");
+      card.setAttribute("aria-modal", "true");
       if (gameState === "FINISH" && !data.showHelp) card.classList.add("is-finish");
       if (gameState === "FAILED" && !data.showHelp) card.classList.add("is-failed");
 
@@ -431,6 +438,12 @@
       }
 
       gameOverlay.replaceChildren(card);
+      if (modeChanged) {
+        const primaryActionBtn = card.querySelector(".overlay-btn");
+        if (primaryActionBtn && typeof primaryActionBtn.focus === "function") {
+          primaryActionBtn.focus({ preventScroll: true });
+        }
+      }
     }
 
     function update(vehicle, dt = 0, meta = {}) {
@@ -487,12 +500,14 @@
 
       if (hudIntegrity) {
         const hull = Math.round(vehicle.integrity);
-        hudIntegrity.textContent = `${hull}%`;
         if (hull <= 30) {
+          hudIntegrity.textContent = `!! ${hull}%`;
           hudIntegrity.setAttribute("data-integrity", "danger");
         } else if (hull <= 65) {
+          hudIntegrity.textContent = `! ${hull}%`;
           hudIntegrity.setAttribute("data-integrity", "warn");
         } else {
+          hudIntegrity.textContent = `${hull}%`;
           hudIntegrity.removeAttribute("data-integrity");
         }
         if (hudIntegrityItem) {
@@ -512,12 +527,14 @@
 
       if (hudTime && meta.timeRemaining !== undefined) {
         const t = Math.max(0, meta.timeRemaining);
-        hudTime.textContent = `${t.toFixed(1)}s`;
         if (t <= 7) {
+          hudTime.textContent = `!! ${t.toFixed(1)}s`;
           hudTime.setAttribute("data-time", "danger");
         } else if (t <= 15) {
+          hudTime.textContent = `! ${t.toFixed(1)}s`;
           hudTime.setAttribute("data-time", "warn");
         } else {
+          hudTime.textContent = `${t.toFixed(1)}s`;
           hudTime.removeAttribute("data-time");
         }
       }

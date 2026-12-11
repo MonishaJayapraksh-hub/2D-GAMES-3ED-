@@ -5,8 +5,8 @@
   --bg-card: rgba(20, 32, 56, 0.78);
   --border-subtle: rgba(56, 189, 248, 0.22);
   --border-strong: rgba(45, 212, 191, 0.45);
-  --text-primary: #e8f1ff;
-  --text-muted: #8da4c8;
+  --text-primary: #f1f5f9;
+  --text-muted: #a8bddb;
   --accent-cyan: #38bdf8;
   --accent-teal: #2dd4bf;
   --accent-amber: #f59e0b;
@@ -283,9 +283,12 @@ body {
 }
 
 .hud-btn:focus-visible,
-.ctrl-btn:focus-visible {
-  outline: 2px solid var(--accent-cyan);
+.ctrl-btn:focus-visible,
+.overlay-btn:focus-visible,
+.selector-pill:focus-visible {
+  outline: 3px solid #f8fafc;
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.45);
 }
 
 .hud-btn:disabled {
@@ -405,8 +408,9 @@ body {
 }
 
 .hud-toast.is-hazard-slick {
-  background: rgba(59, 7, 100, 0.92);
-  border-color: #c084fc;
+  background: rgba(59, 7, 100, 0.94);
+  border-color: #d8b4fe;
+  border-style: dashed;
   color: #f3e8ff;
   box-shadow: 0 0 18px rgba(168, 85, 247, 0.38);
 }
