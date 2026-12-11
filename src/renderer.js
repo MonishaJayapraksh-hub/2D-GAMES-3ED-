@@ -702,7 +702,158 @@
     ctx.restore();
   }
 
-  function renderScene(ctx, track, time = 0) {
+  function drawWheelPod(ctx, x, y, steerAngle) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(steerAngle);
+    ctx.fillStyle = "#0b1120";
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1;
+    drawRoundedRectPath(ctx, -3.5, -1.8, 7, 3.6, 1.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawVehicle(ctx, vehicle, time) {
+    const laneAccent =
+      vehicle.lane === "UPPER" ? "#38bdf8" : vehicle.lane === "LOWER" ? "#2dd4bf" : "#e2e8f0";
+    const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
+
+    ctx.save();
+    ctx.translate(vehicle.x, vehicle.y);
+    ctx.rotate(vehicle.angle);
+
+    // Subtle ground shadow
+    ctx.fillStyle = "rgba(2, 6, 14, 0.58)";
+    ctx.beginPath();
+    ctx.ellipse(-1, 2, 16, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle magnetic hover underglow
+    ctx.fillStyle = laneAccent;
+    ctx.globalAlpha = 0.18 + speedRatio * 0.14;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Headlight cones
+    const beamAlpha = 0.08 + speedRatio * 0.09;
+    const beamGrad = ctx.createLinearGradient(12, 0, 48, 0);
+    beamGrad.addColorStop(0, `rgba(224, 242, 254, ${beamAlpha.toFixed(3)})`);
+    beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(12, -4);
+    ctx.lineTo(48, -12);
+    ctx.lineTo(48, 12);
+    ctx.lineTo(12, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rear thruster flames when accelerating or cruising fast
+    if (vehicle.isAccelerating || vehicle.speed > 35) {
+      const flicker = 0.8 + 0.25 * Math.sin(vehicle.exhaustPulse * 2.2 + time * 20);
+      const flameLen = (vehicle.isAccelerating ? 11 + speedRatio * 7 : 4 + speedRatio * 5) * flicker;
+      for (const nozzleY of [-3.2, 3.2]) {
+        const flameGrad = ctx.createLinearGradient(-13, nozzleY, -13 - flameLen, nozzleY);
+        flameGrad.addColorStop(0, "#f8fafc");
+        flameGrad.addColorStop(0.4, laneAccent);
+        flameGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = flameGrad;
+        ctx.beginPath();
+        ctx.moveTo(-13, nozzleY - 2);
+        ctx.lineTo(-13 - flameLen, nozzleY);
+        ctx.lineTo(-13, nozzleY + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Four wheels / magnetic pods (front pair steers visually)
+    const steerVis = vehicle.steerInput * 0.36;
+    drawWheelPod(ctx, 7.5, -7.2, steerVis);
+    drawWheelPod(ctx, 7.5, 7.2, steerVis);
+    drawWheelPod(ctx, -8, -7.4, 0);
+    drawWheelPod(ctx, -8, 7.4, 0);
+
+    // Sculpted aerodynamic vehicle body
+    const bodyGrad = ctx.createLinearGradient(-14, -8, 14, 8);
+    bodyGrad.addColorStop(0, "#475569");
+    bodyGrad.addColorStop(0.45, "#e2e8f0");
+    bodyGrad.addColorStop(1, "#cbd5e1");
+
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = vehicle.isWallContact ? "#f59e0b" : "#0f172a";
+    ctx.lineWidth = vehicle.isWallContact ? 1.8 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(14.5, 0);
+    ctx.lineTo(9.5, -5.2);
+    ctx.lineTo(1.5, -6.8);
+    ctx.lineTo(-10.5, -6.5);
+    ctx.lineTo(-13.5, -4.4);
+    ctx.lineTo(-13.5, 4.4);
+    ctx.lineTo(-10.5, 6.5);
+    ctx.lineTo(1.5, 6.8);
+    ctx.lineTo(9.5, 5.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Racing center stripe
+    ctx.fillStyle = laneAccent;
+    ctx.beginPath();
+    ctx.moveTo(12.5, 0);
+    ctx.lineTo(4, -2);
+    ctx.lineTo(-10, -1.6);
+    ctx.lineTo(-10, 1.6);
+    ctx.lineTo(4, 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rear spoiler wing
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = laneAccent;
+    ctx.lineWidth = 1;
+    drawRoundedRectPath(ctx, -14.2, -7.5, 3.6, 15, 1.2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tinted glass cockpit canopy
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.ellipse(0.5, 0, 5.8, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.75)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(1.2, -0.5, 3.5, -Math.PI * 0.85, -Math.PI * 0.15);
+    ctx.stroke();
+
+    // Front headlights
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(10.8, -4.2, 2.2, 1.6);
+    ctx.fillRect(10.8, 2.6, 2.2, 1.6);
+
+    // Rear brake / tail lights
+    ctx.fillStyle = vehicle.isBraking ? "#fb7185" : "rgba(251, 113, 133, 0.55)";
+    ctx.fillRect(-13.8, -4.6, 1.8, 2.2);
+    ctx.fillRect(-13.8, 2.4, 1.8, 2.2);
+
+    if (vehicle.isBraking) {
+      ctx.fillStyle = "rgba(251, 113, 133, 0.35)";
+      ctx.beginPath();
+      ctx.arc(-14, -3.5, 4.2, 0, Math.PI * 2);
+      ctx.arc(-14, 3.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function renderScene(ctx, track, time = 0, vehicle = null) {
     drawBackdrop(ctx, track, time);
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
@@ -712,6 +863,9 @@
     drawCornerBeacons(ctx, track, time);
     drawGate(ctx, track.startGate, track.halfWidth, "START", "#38bdf8", time);
     drawGate(ctx, track.finishGate, track.halfWidth, "FINISH", "#2dd4bf", time);
+    if (vehicle) {
+      drawVehicle(ctx, vehicle, time);
+    }
     drawStageFrame(ctx, track.width, track.height);
     drawLaneLegend(ctx);
   }

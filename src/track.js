@@ -326,6 +326,77 @@
     };
   }
 
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function projectToSegmentRange(samples, x, y, startIdx, endIdx) {
+    let bestDistSq = Infinity;
+    let bestResult = null;
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const a = samples[i];
+      const b = samples[i + 1];
+      const segDx = b.x - a.x;
+      const segDy = b.y - a.y;
+      const lenSq = segDx * segDx + segDy * segDy;
+      const u = lenSq > 1e-6 ? clamp(((x - a.x) * segDx + (y - a.y) * segDy) / lenSq, 0, 1) : 0;
+
+      const px = a.x + segDx * u;
+      const py = a.y + segDy * u;
+      const dx = x - px;
+      const dy = y - py;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        const txRaw = a.tx + (b.tx - a.tx) * u;
+        const tyRaw = a.ty + (b.ty - a.ty) * u;
+        const tLen = Math.max(1e-6, Math.hypot(txRaw, tyRaw));
+        const tx = txRaw / tLen;
+        const ty = tyRaw / tLen;
+        const nx = ty;
+        const ny = -tx;
+
+        bestResult = {
+          sampleIndex: i,
+          u,
+          x: px,
+          y: py,
+          tx,
+          ty,
+          nx,
+          ny,
+          angle: Math.atan2(ty, tx),
+          s: a.s + (b.s - a.s) * u,
+          t: a.t + (b.t - a.t) * u,
+          curvature: a.curvature + (b.curvature - a.curvature) * u,
+          lateral: dx * nx + dy * ny,
+          distSq
+        };
+      }
+    }
+
+    return bestResult;
+  }
+
+  function projectPoint(track, x, y, hintIndex = null) {
+    const samples = track.samples;
+    const maxSeg = samples.length - 2;
+
+    if (hintIndex !== null && hintIndex >= 0 && hintIndex <= maxSeg) {
+      const start = Math.max(0, hintIndex - 16);
+      const end = Math.min(maxSeg, hintIndex + 16);
+      const local = projectToSegmentRange(samples, x, y, start, end);
+      const maxLocalDist = track.halfWidth + 28;
+      if (local && local.distSq <= maxLocalDist * maxLocalDist) {
+        return local;
+      }
+    }
+
+    return projectToSegmentRange(samples, x, y, 0, maxSeg);
+  }
+
   function createCircuit(width = 1200, height = 720) {
     const dense = buildDenseSpline(CONTROL_POINTS, 28);
     const { samples, totalLength } = resampleUniformly(dense, SAMPLE_STEP);
@@ -355,6 +426,7 @@
 
   GravTrack.Track = {
     createCircuit,
+    projectPoint,
     TRACK_HALF_WIDTH,
     TRACK_CASING_WIDTH,
     LANE_INNER_OFFSET,

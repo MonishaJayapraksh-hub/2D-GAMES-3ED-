@@ -16,10 +16,16 @@
     return;
   }
 
+  const hudSpeed = document.getElementById("hudSpeed");
+  const hudProgress = document.getElementById("hudProgress");
+  const hudProgressFill = document.getElementById("hudProgressFill");
+
   const GravTrack = (window.GravTrack = window.GravTrack || {});
   const track = GravTrack.Track
     ? GravTrack.Track.createCircuit(LOGICAL_WIDTH, LOGICAL_HEIGHT)
     : null;
+  const inputController = GravTrack.Input ? GravTrack.Input.createInputController() : null;
+  const vehicle = track && GravTrack.Vehicle ? GravTrack.Vehicle.createVehicle(track) : null;
 
   const state = {
     logicalWidth: LOGICAL_WIDTH,
@@ -63,13 +69,28 @@
     renderFrame();
   }
 
+  function syncBasicTelemetry() {
+    if (!vehicle) return;
+
+    if (hudSpeed) {
+      hudSpeed.textContent = String(Math.round(Math.abs(vehicle.speed)));
+    }
+    const pct = Math.round(vehicle.progress * 100);
+    if (hudProgress) {
+      hudProgress.textContent = `${pct}%`;
+    }
+    if (hudProgressFill) {
+      hudProgressFill.style.width = `${pct}%`;
+    }
+  }
+
   function renderFrame() {
     ctx.save();
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
     if (track && GravTrack.Renderer) {
-      GravTrack.Renderer.renderScene(ctx, track, state.elapsedTime);
+      GravTrack.Renderer.renderScene(ctx, track, state.elapsedTime, vehicle);
     }
 
     ctx.restore();
@@ -82,6 +103,12 @@
     const dt = Math.min(0.05, Math.max(0, (timestampMs - state.lastFrameMs) / 1000));
     state.lastFrameMs = timestampMs;
     state.elapsedTime += dt;
+
+    if (track && vehicle && inputController && GravTrack.Vehicle) {
+      const inputState = inputController.getState();
+      GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
+      syncBasicTelemetry();
+    }
 
     renderFrame();
     state.rafId = window.requestAnimationFrame(stepScene);
@@ -105,9 +132,11 @@
       dpr: state.dpr
     }),
     getTrack: () => track,
+    getVehicle: () => vehicle,
     redraw: renderFrame
   };
 
   fitCanvasToStage();
+  syncBasicTelemetry();
   state.rafId = window.requestAnimationFrame(stepScene);
 })();
