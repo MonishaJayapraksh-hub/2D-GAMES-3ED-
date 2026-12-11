@@ -9,13 +9,17 @@
     radius: 9.5,
     maxForwardSpeed: 240,
     maxReverseSpeed: -85,
+    offTrackMaxForward: 105,
+    offTrackMaxReverse: -60,
     accelRate: 330,
     brakeRate: 480,
     coastDrag: 145,
+    offTrackDrag: 310,
     turnRate: 2.95,
-    wallFrictionRate: 1.6,
+    offTrackTurnRate: 3.2,
     switchDuration: 0.22,
-    laneMagnetRate: 3.6
+    laneMagnetRate: 3.6,
+    screenMargin: 22
   };
 
   function clamp(value, min, max) {
@@ -51,6 +55,14 @@
       isAccelerating: false,
       isBraking: false,
       isWallContact: false,
+      isOffTrack: false,
+      offTrackTime: 0,
+      collisions: 0,
+      boundaryCollisions: 0,
+      boundaryFlashTimer: 0,
+      lastBoundaryPos: null,
+      nearestTrackPos: { x: startSample.x, y: startSample.y },
+      sparks: [],
       gravity: "DOWN",
       gravityDir: -1,
       isSwitching: false,
@@ -72,13 +84,28 @@
     };
   }
 
+  function spawnBoundarySparks(vehicle, x, y, nx, ny) {
+    for (let i = 0; i < 8; i++) {
+      const spread = (i / 7 - 0.5) * 1.9;
+      const baseAngle = Math.atan2(ny, nx) + spread;
+      const speed = 45 + (i % 4) * 28;
+      vehicle.sparks.push({
+        x,
+        y,
+        vx: Math.cos(baseAngle) * speed,
+        vy: Math.sin(baseAngle) * speed,
+        life: 0.34 + (i % 3) * 0.08,
+        maxLife: 0.45
+      });
+    }
+    if (vehicle.sparks.length > 24) {
+      vehicle.sparks.splice(0, vehicle.sparks.length - 24);
+    }
+  }
+
   function triggerGravitySwitch(vehicle, track) {
     vehicle.gravity = vehicle.gravity === "DOWN" ? "UP" : "DOWN";
     vehicle.gravityDir = vehicle.gravity === "UP" ? 1 : -1;
-    vehicle.switchFromLat = vehicle.lateralOffset;
-    vehicle.switchToLat = vehicle.gravityDir * track.lanes.centerOffset;
-    vehicle.switchProgress = 0;
-    vehicle.isSwitching = true;
     vehicle.switchCount += 1;
     vehicle.trailSampleTimer = 0;
 
@@ -89,13 +116,23 @@
       gravity: vehicle.gravity
     });
 
-    if (track.connectionPoints) {
-      for (let i = 0; i < track.connectionPoints.length; i++) {
-        const cp = track.connectionPoints[i];
-        if (Math.abs(vehicle.trackS - cp.s) <= cp.width * 0.95) {
-          cp.activeFlash = 1;
+    if (!vehicle.isOffTrack) {
+      vehicle.switchFromLat = vehicle.lateralOffset;
+      vehicle.switchToLat = vehicle.gravityDir * track.lanes.centerOffset;
+      vehicle.switchProgress = 0;
+      vehicle.isSwitching = true;
+
+      if (track.connectionPoints) {
+        for (let i = 0; i < track.connectionPoints.length; i++) {
+          const cp = track.connectionPoints[i];
+          if (Math.abs(vehicle.trackS - cp.s) <= cp.width * 0.95) {
+            cp.activeFlash = 1;
+          }
         }
       }
+    } else {
+      vehicle.isSwitching = false;
+      vehicle.switchProgress = 1;
     }
   }
 
@@ -109,6 +146,23 @@
         if (cp.activeFlash > 0) {
           cp.activeFlash = Math.max(0, cp.activeFlash - stepDt * 1.8);
         }
+      }
+    }
+
+    if (vehicle.boundaryFlashTimer > 0) {
+      vehicle.boundaryFlashTimer = Math.max(0, vehicle.boundaryFlashTimer - stepDt);
+    }
+
+    // Update sparks
+    for (let i = vehicle.sparks.length - 1; i >= 0; i--) {
+      const sp = vehicle.sparks[i];
+      sp.x += sp.vx * stepDt;
+      sp.y += sp.vy * stepDt;
+      sp.vx *= Math.max(0, 1 - 4 * stepDt);
+      sp.vy *= Math.max(0, 1 - 4 * stepDt);
+      sp.life -= stepDt;
+      if (sp.life <= 0) {
+        vehicle.sparks.splice(i, 1);
       }
     }
 
@@ -132,14 +186,23 @@
     vehicle.isBraking = brake && vehicle.speed > 5;
     vehicle.steerInput += (steerDir - vehicle.steerInput) * Math.min(1, stepDt * 14);
 
-    // Longitudinal speed update
+    // Longitudinal speed update (with off-track drag and lower speed ceiling)
+    const maxFwd = vehicle.isOffTrack
+      ? VEHICLE_CONFIG.offTrackMaxForward
+      : VEHICLE_CONFIG.maxForwardSpeed;
+    const maxRev = vehicle.isOffTrack
+      ? VEHICLE_CONFIG.offTrackMaxReverse
+      : VEHICLE_CONFIG.maxReverseSpeed;
+
     if (accel && !brake) {
-      vehicle.speed += VEHICLE_CONFIG.accelRate * stepDt;
+      const accelGain = vehicle.isOffTrack ? VEHICLE_CONFIG.accelRate * 0.65 : VEHICLE_CONFIG.accelRate;
+      vehicle.speed += accelGain * stepDt;
     } else if (brake && !accel) {
       const rate = vehicle.speed > 0 ? VEHICLE_CONFIG.brakeRate : VEHICLE_CONFIG.accelRate * 0.7;
       vehicle.speed -= rate * stepDt;
     } else {
-      const drag = VEHICLE_CONFIG.coastDrag * stepDt;
+      const dragRate = vehicle.isOffTrack ? VEHICLE_CONFIG.offTrackDrag : VEHICLE_CONFIG.coastDrag;
+      const drag = dragRate * stepDt;
       if (Math.abs(vehicle.speed) <= drag) {
         vehicle.speed = 0;
       } else {
@@ -147,19 +210,24 @@
       }
     }
 
-    vehicle.speed = clamp(
-      vehicle.speed,
-      VEHICLE_CONFIG.maxReverseSpeed,
-      VEHICLE_CONFIG.maxForwardSpeed
-    );
+    if (vehicle.isOffTrack && vehicle.speed > maxFwd) {
+      vehicle.speed = Math.max(maxFwd, vehicle.speed - VEHICLE_CONFIG.offTrackDrag * 1.4 * stepDt);
+    } else if (vehicle.isOffTrack && vehicle.speed < maxRev) {
+      vehicle.speed = Math.min(maxRev, vehicle.speed + VEHICLE_CONFIG.offTrackDrag * 1.4 * stepDt);
+    } else {
+      vehicle.speed = clamp(vehicle.speed, maxRev, maxFwd);
+    }
 
-    // Speed-sensitive steering
+    // Speed-sensitive steering (keeps responsive recovery steering off-track)
     const absSpeed = Math.abs(vehicle.speed);
     if (absSpeed > 3 && steerDir !== 0) {
-      const authority = clamp(absSpeed / 75, 0.25, 1);
+      const authority = clamp(absSpeed / 70, 0.28, 1);
       const reverseSign = vehicle.speed >= -1 ? 1 : -1;
+      const activeTurnRate = vehicle.isOffTrack
+        ? VEHICLE_CONFIG.offTrackTurnRate
+        : VEHICLE_CONFIG.turnRate;
       vehicle.angle = wrapAngle(
-        vehicle.angle + steerDir * reverseSign * VEHICLE_CONFIG.turnRate * authority * stepDt
+        vehicle.angle + steerDir * reverseSign * activeTurnRate * authority * stepDt
       );
     }
 
@@ -169,29 +237,62 @@
     let nextX = vehicle.x + vx * stepDt;
     let nextY = vehicle.y + vy * stepDt;
 
-    // Project onto winding track
+    // Keep player inside the responsive logical screen bounds
+    const margin = VEHICLE_CONFIG.screenMargin;
+    const minX = margin;
+    const maxX = track.width - margin;
+    const minY = margin;
+    const maxY = track.height - margin;
+    let hitScreenEdge = false;
+
+    if (nextX < minX) {
+      nextX = minX;
+      hitScreenEdge = true;
+      if (vx < 0) vehicle.angle = wrapAngle(Math.PI - vehicle.angle);
+    } else if (nextX > maxX) {
+      nextX = maxX;
+      hitScreenEdge = true;
+      if (vx > 0) vehicle.angle = wrapAngle(Math.PI - vehicle.angle);
+    }
+
+    if (nextY < minY) {
+      nextY = minY;
+      hitScreenEdge = true;
+      if (vy < 0) vehicle.angle = wrapAngle(-vehicle.angle);
+    } else if (nextY > maxY) {
+      nextY = maxY;
+      hitScreenEdge = true;
+      if (vy > 0) vehicle.angle = wrapAngle(-vehicle.angle);
+    }
+
+    if (hitScreenEdge) {
+      vehicle.speed *= 0.85;
+    }
+
+    // Project onto winding track and evaluate boundary collision
     const proj = GravTrack.Track.projectPoint(track, nextX, nextY, vehicle.sampleIndex);
-    vehicle.isWallContact = false;
 
     if (proj) {
-      const maxLateral = track.halfWidth - vehicle.radius;
-      let clampedLat = proj.lateral;
+      const distFromTrack = Math.hypot(nextX - proj.x, nextY - proj.y);
+      const enterLimit = track.halfWidth - 1.5;
+      const reenterLimit = track.halfWidth - 4.5;
+      const wasOffTrack = vehicle.isOffTrack;
 
-      if (vehicle.isSwitching) {
+      if (vehicle.isSwitching && !wasOffTrack) {
         vehicle.switchProgress = Math.min(
           1,
           vehicle.switchProgress + stepDt / VEHICLE_CONFIG.switchDuration
         );
         const eased = easeInOutCubic(vehicle.switchProgress);
-        clampedLat = clamp(
+        const maxLateral = track.halfWidth - vehicle.radius;
+        const switchLat = clamp(
           lerp(vehicle.switchFromLat, vehicle.switchToLat, eased),
           -maxLateral,
           maxLateral
         );
-        nextX = proj.x + proj.nx * clampedLat;
-        nextY = proj.y + proj.ny * clampedLat;
+        nextX = proj.x + proj.nx * switchLat;
+        nextY = proj.y + proj.ny * switchLat;
 
-        // Gently keep chassis aligned with surface tangent when not actively steering
         if (steerDir === 0) {
           const angleDiff = wrapAngle(proj.angle - vehicle.angle);
           vehicle.angle = wrapAngle(vehicle.angle + angleDiff * Math.min(1, stepDt * 5));
@@ -214,58 +315,65 @@
         if (vehicle.switchProgress >= 1) {
           vehicle.isSwitching = false;
         }
+
+        vehicle.isOffTrack = false;
+        vehicle.isWallContact = false;
+        vehicle.lateralOffset = switchLat;
       } else {
-        // Magnetic surface hold toward active gravity lane without fighting turns
-        const targetLat = vehicle.gravityDir * track.lanes.centerOffset;
-        clampedLat += (targetLat - clampedLat) * Math.min(1, stepDt * VEHICLE_CONFIG.laneMagnetRate);
+        const nowOffTrack = wasOffTrack
+          ? distFromTrack > reenterLimit
+          : distFromTrack > enterLimit;
 
-        if (Math.abs(clampedLat) > maxLateral) {
-          clampedLat = clamp(clampedLat, -maxLateral, maxLateral);
+        if (nowOffTrack) {
+          vehicle.isOffTrack = true;
           vehicle.isWallContact = true;
+          vehicle.isSwitching = false;
+          vehicle.offTrackTime += stepDt;
+          vehicle.lateralOffset = proj.lateral;
 
-          const normalSpeed = vx * proj.nx + vy * proj.ny;
-          if (normalSpeed * Math.sign(proj.lateral) > 0) {
-            const tangentSpeed = vx * proj.tx + vy * proj.ty;
-            const travelDir = vehicle.speed >= 0 ? 1 : -1;
-            const alignedSign = tangentSpeed * travelDir >= 0 ? 1 : -1;
-            const targetAngle = alignedSign >= 0 ? proj.angle : wrapAngle(proj.angle + Math.PI);
-            const angleDiff = wrapAngle(targetAngle - vehicle.angle);
-            vehicle.angle = wrapAngle(vehicle.angle + angleDiff * Math.min(1, stepDt * 10));
-            vehicle.speed *= Math.max(0.5, 1 - VEHICLE_CONFIG.wallFrictionRate * stepDt);
+          if (!wasOffTrack) {
+            vehicle.collisions += 1;
+            vehicle.boundaryCollisions += 1;
+            vehicle.boundaryFlashTimer = 0.42;
+            const offDx = nextX - proj.x;
+            const offDy = nextY - proj.y;
+            const offLen = Math.max(1e-4, Math.hypot(offDx, offDy));
+            const outNx = offDx / offLen;
+            const outNy = offDy / offLen;
+            const bx = proj.x + outNx * Math.min(distFromTrack, track.halfWidth);
+            const by = proj.y + outNy * Math.min(distFromTrack, track.halfWidth);
+            vehicle.lastBoundaryPos = { x: bx, y: by };
+            spawnBoundarySparks(vehicle, bx, by, outNx, outNy);
+            vehicle.speed *= 0.78;
           }
-        }
+        } else {
+          vehicle.isOffTrack = false;
+          vehicle.isWallContact = distFromTrack > track.halfWidth - vehicle.radius;
+          vehicle.offTrackTime = 0;
 
-        nextX = proj.x + proj.nx * clampedLat;
-        nextY = proj.y + proj.ny * clampedLat;
-      }
+          // Gentle magnetic surface hold toward active gravity lane while on track
+          const targetLat = vehicle.gravityDir * track.lanes.centerOffset;
+          const tangentialOffset =
+            (nextX - proj.x) * proj.tx + (nextY - proj.y) * proj.ty;
+          const pulledLat =
+            proj.lateral + (targetLat - proj.lateral) * Math.min(1, stepDt * VEHICLE_CONFIG.laneMagnetRate);
 
-      // Clamp longitudinal start/finish bounds so vehicle stays on the track strip
-      const minS = track.samples[2].s;
-      const maxS = track.samples[track.samples.length - 3].s;
-      if (proj.s < minS) {
-        const startClamp = track.samples[2];
-        nextX = startClamp.x + startClamp.nx * clampedLat;
-        nextY = startClamp.y + startClamp.ny * clampedLat;
-        if (vx * startClamp.tx + vy * startClamp.ty < 0) {
-          vehicle.speed = 0;
-        }
-      } else if (proj.s > maxS) {
-        const endClamp = track.samples[track.samples.length - 3];
-        nextX = endClamp.x + endClamp.nx * clampedLat;
-        nextY = endClamp.y + endClamp.ny * clampedLat;
-        if (vx * endClamp.tx + vy * endClamp.ty > 0) {
-          vehicle.speed = 0;
+          nextX = proj.x + proj.tx * tangentialOffset + proj.nx * pulledLat;
+          nextY = proj.y + proj.ty * tangentialOffset + proj.ny * pulledLat;
+          vehicle.lateralOffset = pulledLat;
         }
       }
 
+      vehicle.nearestTrackPos = { x: proj.x, y: proj.y };
       vehicle.sampleIndex = proj.sampleIndex;
-      vehicle.lateralOffset = clampedLat;
-      vehicle.trackS = clamp(proj.s, minS, maxS);
+      vehicle.trackS = clamp(proj.s, 0, track.totalLength);
       vehicle.progress = clamp(vehicle.trackS / track.totalLength, 0, 1);
 
-      if (clampedLat > 6) {
+      if (vehicle.isOffTrack) {
+        vehicle.lane = "OFF_TRACK";
+      } else if (vehicle.lateralOffset > 6) {
         vehicle.lane = "UPPER";
-      } else if (clampedLat < -6) {
+      } else if (vehicle.lateralOffset < -6) {
         vehicle.lane = "LOWER";
       } else {
         vehicle.lane = "CENTER";

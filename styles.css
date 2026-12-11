@@ -129,6 +129,16 @@ body {
   color: var(--accent-teal);
 }
 
+.hud-value[data-route="OFF_TRACK"] {
+  color: var(--accent-rose);
+}
+
+.hud-item.is-warning {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: rgba(127, 29, 29, 0.45);
+  box-shadow: 0 0 12px rgba(251, 113, 133, 0.28);
+}
+
 .hud-item.is-pulse {
   border-color: rgba(248, 250, 252, 0.55);
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
@@ -208,6 +218,12 @@ body {
   background: linear-gradient(180deg, rgba(8, 13, 24, 0.96), rgba(5, 9, 17, 0.98));
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-soft), inset 0 0 48px rgba(56, 189, 248, 0.06);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.stage-wrap.is-off-track {
+  border-color: rgba(251, 113, 133, 0.78);
+  box-shadow: var(--shadow-soft), inset 0 0 54px rgba(251, 113, 133, 0.2);
 }
 
 #gameCanvas {
@@ -240,6 +256,20 @@ body {
 
 .hud-toast:empty {
   opacity: 0;
+}
+
+.hud-toast.is-warning {
+  background: rgba(127, 29, 29, 0.92);
+  border-color: var(--accent-rose);
+  color: #ffe4e6;
+  box-shadow: 0 0 20px rgba(251, 113, 133, 0.4);
+}
+
+.hud-toast.is-recovery {
+  background: rgba(13, 48, 56, 0.92);
+  border-color: var(--accent-teal);
+  color: #ccfbf1;
+  box-shadow: 0 0 16px rgba(45, 212, 191, 0.3);
 }
 
 .overlay {

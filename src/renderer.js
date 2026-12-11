@@ -733,10 +733,70 @@
     ctx.restore();
   }
 
+  function drawBoundaryFeedback(ctx, vehicle, time) {
+    ctx.save();
+
+    if (vehicle.boundaryFlashTimer > 0 && vehicle.lastBoundaryPos) {
+      const flashAlpha = Math.min(1, vehicle.boundaryFlashTimer / 0.42);
+      const radius = 10 + (1 - flashAlpha) * 22;
+      ctx.strokeStyle = `rgba(251, 113, 133, ${(flashAlpha * 0.85).toFixed(3)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(vehicle.lastBoundaryPos.x, vehicle.lastBoundaryPos.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (vehicle.sparks && vehicle.sparks.length > 0) {
+      for (let i = 0; i < vehicle.sparks.length; i++) {
+        const sp = vehicle.sparks[i];
+        const alpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (vehicle.isOffTrack && vehicle.nearestTrackPos) {
+      const pulse = 0.55 + 0.45 * Math.sin(time * 9);
+      const target = vehicle.nearestTrackPos;
+
+      // Dashed recovery guide line back to the nearest point on the track
+      ctx.strokeStyle = `rgba(251, 113, 133, ${(0.5 + 0.3 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(vehicle.x, vehicle.y);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target beacon dot on the track centerline
+      ctx.fillStyle = "#2dd4bf";
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Caution pulse ring around the off-track vehicle
+      ctx.strokeStyle = `rgba(251, 113, 133, ${(0.55 + 0.35 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(vehicle.x, vehicle.y, 19 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   function drawVehicle(ctx, vehicle, time) {
     drawFlipTrail(ctx, vehicle);
+    drawBoundaryFeedback(ctx, vehicle, time);
 
-    const polarityAccent = vehicle.gravity === "UP" ? "#38bdf8" : "#2dd4bf";
+    const polarityAccent = vehicle.isOffTrack
+      ? "#fb7185"
+      : vehicle.gravity === "UP"
+        ? "#38bdf8"
+        : "#2dd4bf";
     const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
     const switchArc = vehicle.isSwitching ? Math.sin(Math.PI * vehicle.switchProgress) : 0;
     const hopScale = 1 + 0.24 * switchArc;
@@ -817,8 +877,12 @@
     bodyGrad.addColorStop(1, "#cbd5e1");
 
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = vehicle.isWallContact ? "#f59e0b" : "#0f172a";
-    ctx.lineWidth = vehicle.isWallContact ? 1.8 : 1.2;
+    ctx.strokeStyle = vehicle.isOffTrack
+      ? "#fb7185"
+      : vehicle.isWallContact
+        ? "#f59e0b"
+        : "#0f172a";
+    ctx.lineWidth = vehicle.isOffTrack || vehicle.isWallContact ? 1.8 : 1.2;
     ctx.beginPath();
     ctx.moveTo(14.5, 0);
     ctx.lineTo(9.5, -5.2);

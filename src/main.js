@@ -19,8 +19,11 @@
   const hudSpeed = document.getElementById("hudSpeed");
   const hudGravity = document.getElementById("hudGravity");
   const hudGravityItem = hudGravity ? hudGravity.closest(".hud-item") : null;
+  const hudRoute = document.getElementById("hudRoute");
+  const hudRouteItem = hudRoute ? hudRoute.closest(".hud-item") : null;
   const hudProgress = document.getElementById("hudProgress");
   const hudProgressFill = document.getElementById("hudProgressFill");
+  const hudToast = document.getElementById("hudToast");
 
   const GravTrack = (window.GravTrack = window.GravTrack || {});
   const track = GravTrack.Track
@@ -39,7 +42,9 @@
     lastFrameMs: 0,
     rafId: 0,
     lastGravityLabel: null,
-    gravityPulseTimer: 0
+    gravityPulseTimer: 0,
+    wasOffTrack: false,
+    recoveryToastTimer: 0
   };
 
   function fitCanvasToStage() {
@@ -99,6 +104,46 @@
         hudGravityItem.classList.remove("is-pulse");
       }
     }
+
+    // Track boundary / off-track warning feedback
+    stageWrap.classList.toggle("is-off-track", vehicle.isOffTrack);
+
+    if (hudRoute) {
+      if (vehicle.isOffTrack) {
+        hudRoute.textContent = "OFF TRACK";
+        hudRoute.setAttribute("data-route", "OFF_TRACK");
+        if (hudRouteItem) hudRouteItem.classList.add("is-warning");
+      } else {
+        hudRoute.textContent = "MAIN";
+        hudRoute.setAttribute("data-route", "MAIN");
+        if (hudRouteItem) hudRouteItem.classList.remove("is-warning");
+      }
+    }
+
+    if (vehicle.isOffTrack) {
+      state.recoveryToastTimer = 0;
+      if (hudToast) {
+        hudToast.textContent = "OFF TRACK! STEER BACK TO TRACK";
+        hudToast.classList.add("is-warning");
+        hudToast.classList.remove("is-recovery");
+      }
+    } else {
+      if (state.wasOffTrack) {
+        state.recoveryToastTimer = 1.1;
+      }
+      if (state.recoveryToastTimer > 0) {
+        state.recoveryToastTimer = Math.max(0, state.recoveryToastTimer - dt);
+        if (hudToast) {
+          hudToast.textContent = state.recoveryToastTimer > 0 ? "BACK ON TRACK" : "";
+          hudToast.classList.remove("is-warning");
+          hudToast.classList.toggle("is-recovery", state.recoveryToastTimer > 0);
+        }
+      } else if (hudToast && hudToast.textContent !== "") {
+        hudToast.textContent = "";
+        hudToast.classList.remove("is-warning", "is-recovery");
+      }
+    }
+    state.wasOffTrack = vehicle.isOffTrack;
 
     const pct = Math.round(vehicle.progress * 100);
     if (hudProgress) {
