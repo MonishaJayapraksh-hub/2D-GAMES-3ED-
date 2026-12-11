@@ -22,6 +22,7 @@
     : null;
   const inputController = GravTrack.Input ? GravTrack.Input.createInputController() : null;
   const hudController = GravTrack.HUD ? GravTrack.HUD.createHudController() : null;
+  const audioController = GravTrack.Audio ? GravTrack.Audio.createAudioController() : null;
   let vehicle = track && GravTrack.Vehicle ? GravTrack.Vehicle.createVehicle(track) : null;
 
   const state = {
@@ -36,7 +37,11 @@
     gameState: "START",
     timeRemaining: track ? track.parTime : 65,
     runTime: 0,
-    failReason: ""
+    failReason: "",
+    lastSwitchCount: 0,
+    lastBoundaryCount: 0,
+    lastHazardCount: 0,
+    lastChosenRoute: null
   };
 
   function fitCanvasToStage() {
@@ -79,8 +84,15 @@
     state.timeRemaining = track.parTime || 65;
     state.runTime = 0;
     state.failReason = "";
+    state.lastSwitchCount = 0;
+    state.lastBoundaryCount = 0;
+    state.lastHazardCount = 0;
+    state.lastChosenRoute = null;
     state.gameState = "PLAYING";
 
+    if (audioController) {
+      audioController.unlockOnStart();
+    }
     if (inputController) {
       inputController.clear();
     }
@@ -134,12 +146,41 @@
     );
   }
 
+  function syncSoundEffects() {
+    if (!audioController || !vehicle) return;
+
+    if (vehicle.switchCount > state.lastSwitchCount) {
+      state.lastSwitchCount = vehicle.switchCount;
+      audioController.playGravitySwitch(vehicle.gravity);
+    }
+
+    if (vehicle.boundaryCollisions > state.lastBoundaryCount) {
+      state.lastBoundaryCount = vehicle.boundaryCollisions;
+      audioController.playBoundaryHit();
+    }
+
+    if (vehicle.hazardCollisions > state.lastHazardCount) {
+      state.lastHazardCount = vehicle.hazardCollisions;
+      if (vehicle.lastHazardType === "barrier") {
+        audioController.playBarrierHit();
+      } else {
+        audioController.playSlickHit();
+      }
+    }
+
+    if (vehicle.chosenRoute && vehicle.chosenRoute !== state.lastChosenRoute) {
+      state.lastChosenRoute = vehicle.chosenRoute;
+      audioController.playRouteSelect();
+    }
+  }
+
   function checkRaceCompletion() {
     if (!vehicle || !track) return;
 
     if (vehicle.integrity <= 0) {
       state.gameState = "FAILED";
       state.failReason = "HULL DESTROYED";
+      if (audioController) audioController.playFail();
       if (inputController) inputController.clear();
       return;
     }
@@ -148,6 +189,7 @@
       state.timeRemaining = 0;
       state.gameState = "FAILED";
       state.failReason = "TIME EXPIRED";
+      if (audioController) audioController.playFail();
       if (inputController) inputController.clear();
       return;
     }
@@ -162,6 +204,7 @@
       vehicle.score += timeBonus + hullBonus;
       vehicle.progress = 1;
       state.gameState = "FINISH";
+      if (audioController) audioController.playFinish();
       if (inputController) inputController.clear();
     }
   }
@@ -202,6 +245,7 @@
           state.runTime += dt;
           state.timeRemaining = Math.max(0, state.timeRemaining - dt);
           GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
+          syncSoundEffects();
           checkRaceCompletion();
         }
       } else if (state.gameState === "PAUSED") {
@@ -216,6 +260,9 @@
         }
       }
 
+      if (audioController) {
+        audioController.updateEngine(vehicle, state.gameState);
+      }
       syncUiState(dt);
     }
 
