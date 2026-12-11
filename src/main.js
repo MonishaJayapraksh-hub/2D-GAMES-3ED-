@@ -127,7 +127,8 @@
     hudController.update(vehicle, dt, {
       levelLabel: "TRACK 1",
       timeRemaining: state.timeRemaining,
-      gameState: state.gameState
+      gameState: state.gameState,
+      isMuted: audioController ? audioController.isMuted() : true
     });
     hudController.renderOverlay(
       state.gameState,
@@ -232,6 +233,10 @@
     if (track && vehicle && inputController && GravTrack.Vehicle) {
       const inputState = inputController.consumeState();
 
+      if (inputState.soundToggle && audioController) {
+        audioController.toggleMute();
+      }
+
       if (state.gameState === "START") {
         if (inputState.confirm || inputState.flip) {
           startOrRestartRace();
@@ -272,8 +277,13 @@
 
   window.addEventListener("resize", fitCanvasToStage);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && state.gameState === "PLAYING") {
-      togglePause();
+    if (document.hidden) {
+      if (state.gameState === "PLAYING") {
+        togglePause();
+      }
+      if (audioController) {
+        audioController.updateEngine(null, "PAUSED");
+      }
     }
   });
 

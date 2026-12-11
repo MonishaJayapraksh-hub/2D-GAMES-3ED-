@@ -30,6 +30,7 @@
     const gameOverlay = document.getElementById("gameOverlay");
     const btnPause = document.getElementById("btnPause");
     const btnRestart = document.getElementById("btnRestart");
+    const btnSound = document.getElementById("btnSound");
 
     const uiState = {
       lastGravity: null,
@@ -436,6 +437,12 @@
       }
       if (btnRestart) {
         btnRestart.disabled = meta.gameState === "START";
+      }
+      if (btnSound && meta.isMuted !== undefined) {
+        const muted = Boolean(meta.isMuted);
+        btnSound.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
+        btnSound.setAttribute("data-muted", String(muted));
+        btnSound.setAttribute("aria-pressed", String(!muted));
       }
 
       updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING");

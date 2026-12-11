@@ -18,6 +18,7 @@
     let confirmQueued = false;
     let pauseQueued = false;
     let restartQueued = false;
+    let soundToggleQueued = false;
 
     function isCodeActive(codes) {
       for (const code of codes) {
@@ -43,6 +44,9 @@
       }
       if (e.code === "KeyR" && !e.repeat) {
         restartQueued = true;
+      }
+      if (e.code === "KeyM" && !e.repeat) {
+        soundToggleQueued = true;
       }
       keyMap.add(e.code);
     }
@@ -108,6 +112,9 @@
     bindTapButton("btnRestart", () => {
       restartQueued = true;
     });
+    bindTapButton("btnSound", () => {
+      soundToggleQueued = true;
+    });
 
     return {
       getState() {
@@ -119,7 +126,8 @@
           flip: flipQueued,
           confirm: confirmQueued,
           pause: pauseQueued,
-          restart: restartQueued
+          restart: restartQueued,
+          soundToggle: soundToggleQueued
         };
       },
       consumeState() {
@@ -128,6 +136,7 @@
         confirmQueued = false;
         pauseQueued = false;
         restartQueued = false;
+        soundToggleQueued = false;
         return state;
       },
       clear() {
@@ -136,6 +145,7 @@
         confirmQueued = false;
         pauseQueued = false;
         restartQueued = false;
+        soundToggleQueued = false;
       },
       destroy() {
         window.removeEventListener("keydown", onKeyDown);
