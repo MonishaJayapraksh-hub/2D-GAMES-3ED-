@@ -1107,6 +1107,22 @@
   function drawBoundaryFeedback(ctx, vehicle, time) {
     ctx.save();
 
+    if (vehicle.impactRipples && vehicle.impactRipples.length > 0) {
+      for (let i = 0; i < vehicle.impactRipples.length; i++) {
+        const rp = vehicle.impactRipples[i];
+        const progress = 1 - Math.max(0, rp.life / rp.maxLife);
+        const radius = rp.radius + (rp.maxRadius - rp.radius) * progress;
+        const alpha = (1 - progress) * 0.8;
+        ctx.strokeStyle = rp.color || "#fb7185";
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 2.4 * (1 - progress * 0.5);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     if (vehicle.boundaryFlashTimer > 0 && vehicle.lastBoundaryPos) {
       const flashAlpha = Math.min(1, vehicle.boundaryFlashTimer / 0.42);
       const radius = 10 + (1 - flashAlpha) * 22;
@@ -1353,7 +1369,22 @@
   }
 
   function renderScene(ctx, track, time = 0, vehicle = null) {
+    const hasShake = vehicle && vehicle.screenShakeTimer > 0 && vehicle.screenShakePower > 0;
+    let shakeX = 0;
+    let shakeY = 0;
+    if (hasShake) {
+      const decay = Math.min(1, vehicle.screenShakeTimer / 0.22);
+      const amp = vehicle.screenShakePower * decay;
+      shakeX = Math.sin(time * 78) * amp;
+      shakeY = Math.cos(time * 94) * amp;
+    }
+
     drawBackdrop(ctx, track, time);
+
+    ctx.save();
+    if (hasShake) {
+      ctx.translate(shakeX, shakeY);
+    }
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
     drawWindingTrackAndLanes(ctx, track, vehicle, time);
@@ -1370,6 +1401,8 @@
     if (vehicle) {
       drawVehicle(ctx, vehicle, time);
     }
+    ctx.restore();
+
     drawStageFrame(ctx, track.width, track.height);
     drawLaneLegend(ctx);
   }

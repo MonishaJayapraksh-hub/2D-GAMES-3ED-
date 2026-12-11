@@ -78,6 +78,9 @@
       lastBoundaryPos: null,
       nearestTrackPos: { x: startSample.x, y: startSample.y },
       sparks: [],
+      impactRipples: [],
+      screenShakeTimer: 0,
+      screenShakePower: 0,
       motionStreaks: [],
       motionStreakTimer: 0,
       wheelPhase: 0,
@@ -136,6 +139,23 @@
     }
   }
 
+  function triggerImpactRipple(vehicle, x, y, color, shakePower) {
+    vehicle.screenShakeTimer = 0.22;
+    vehicle.screenShakePower = Math.max(vehicle.screenShakePower, shakePower);
+    vehicle.impactRipples.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius: 38,
+      life: 0.36,
+      maxLife: 0.36,
+      color
+    });
+    if (vehicle.impactRipples.length > 6) {
+      vehicle.impactRipples.shift();
+    }
+  }
+
   function detectHazardCollisions(vehicle, track) {
     if (!track.hazards || vehicle.isOffTrack) return;
 
@@ -174,6 +194,7 @@
           vehicle.speed = pushSign < 0 ? -24 : 24;
 
           spawnBoundarySparks(vehicle, vehicle.x, vehicle.y, h.tx * pushSign, h.ty * pushSign, "#fb7185");
+          triggerImpactRipple(vehicle, vehicle.x, vehicle.y, "#fb7185", 4.5);
           break;
         }
       } else if (h.type === "slick") {
@@ -198,6 +219,7 @@
           const wobbleSign = localAcross >= 0 ? -1 : 1;
           vehicle.angle = wrapAngle(vehicle.angle + wobbleSign * 0.22);
           spawnBoundarySparks(vehicle, vehicle.x, vehicle.y, -h.tx, -h.ty, "#a855f7");
+          triggerImpactRipple(vehicle, vehicle.x, vehicle.y, "#c084fc", 2.5);
           break;
         }
       }
@@ -425,6 +447,18 @@
     }
     if (vehicle.hazardFlashTimer > 0) {
       vehicle.hazardFlashTimer = Math.max(0, vehicle.hazardFlashTimer - stepDt);
+    }
+    if (vehicle.screenShakeTimer > 0) {
+      vehicle.screenShakeTimer = Math.max(0, vehicle.screenShakeTimer - stepDt);
+      if (vehicle.screenShakeTimer === 0) {
+        vehicle.screenShakePower = 0;
+      }
+    }
+    for (let i = vehicle.impactRipples.length - 1; i >= 0; i--) {
+      vehicle.impactRipples[i].life -= stepDt;
+      if (vehicle.impactRipples[i].life <= 0) {
+        vehicle.impactRipples.splice(i, 1);
+      }
     }
     if (vehicle.hazardStunTimer > 0) {
       vehicle.hazardStunTimer = Math.max(0, vehicle.hazardStunTimer - stepDt);
@@ -732,6 +766,7 @@
             const by = proj.y + outNy * Math.min(distFromTrack, track.halfWidth);
             vehicle.lastBoundaryPos = { x: bx, y: by };
             spawnBoundarySparks(vehicle, bx, by, outNx, outNy);
+            triggerImpactRipple(vehicle, bx, by, "#fbbf24", 3.2);
             vehicle.speed *= 0.78;
           }
         } else {
