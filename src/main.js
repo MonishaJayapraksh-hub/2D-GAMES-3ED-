@@ -17,6 +17,8 @@
   }
 
   const hudSpeed = document.getElementById("hudSpeed");
+  const hudGravity = document.getElementById("hudGravity");
+  const hudGravityItem = hudGravity ? hudGravity.closest(".hud-item") : null;
   const hudProgress = document.getElementById("hudProgress");
   const hudProgressFill = document.getElementById("hudProgressFill");
 
@@ -35,7 +37,9 @@
     displayHeight: LOGICAL_HEIGHT,
     elapsedTime: 0,
     lastFrameMs: 0,
-    rafId: 0
+    rafId: 0,
+    lastGravityLabel: null,
+    gravityPulseTimer: 0
   };
 
   function fitCanvasToStage() {
@@ -69,12 +73,33 @@
     renderFrame();
   }
 
-  function syncBasicTelemetry() {
+  function syncTelemetry(dt = 0) {
     if (!vehicle) return;
 
     if (hudSpeed) {
       hudSpeed.textContent = String(Math.round(Math.abs(vehicle.speed)));
     }
+
+    if (hudGravity) {
+      const gravityLabel = vehicle.gravity === "UP" ? "▲ UP" : "▼ DOWN";
+      if (state.lastGravityLabel !== vehicle.gravity) {
+        hudGravity.textContent = gravityLabel;
+        hudGravity.setAttribute("data-gravity", vehicle.gravity);
+        if (state.lastGravityLabel !== null && hudGravityItem) {
+          hudGravityItem.classList.add("is-pulse");
+          state.gravityPulseTimer = 0.24;
+        }
+        state.lastGravityLabel = vehicle.gravity;
+      }
+    }
+
+    if (state.gravityPulseTimer > 0) {
+      state.gravityPulseTimer = Math.max(0, state.gravityPulseTimer - dt);
+      if (state.gravityPulseTimer === 0 && hudGravityItem) {
+        hudGravityItem.classList.remove("is-pulse");
+      }
+    }
+
     const pct = Math.round(vehicle.progress * 100);
     if (hudProgress) {
       hudProgress.textContent = `${pct}%`;
@@ -105,9 +130,9 @@
     state.elapsedTime += dt;
 
     if (track && vehicle && inputController && GravTrack.Vehicle) {
-      const inputState = inputController.getState();
+      const inputState = inputController.consumeState();
       GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
-      syncBasicTelemetry();
+      syncTelemetry(dt);
     }
 
     renderFrame();
@@ -137,6 +162,6 @@
   };
 
   fitCanvasToStage();
-  syncBasicTelemetry();
+  syncTelemetry(0);
   state.rafId = window.requestAnimationFrame(stepScene);
 })();

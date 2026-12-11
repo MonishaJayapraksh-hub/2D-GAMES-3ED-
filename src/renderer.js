@@ -257,11 +257,12 @@
     }
   }
 
-  function drawWindingTrackAndLanes(ctx, track) {
+  function drawWindingTrackAndLanes(ctx, track, vehicle = null) {
     const samples = track.samples;
     const hw = track.halfWidth;
     const cw = track.casingWidth;
     const { innerOffset, outerOffset, centerOffset } = track.lanes;
+    const activeGravity = vehicle ? vehicle.gravity : null;
 
     ctx.save();
 
@@ -293,20 +294,20 @@
 
     // 4. Upper and Lower connected driving surface lanes
     traceOffsetBand(ctx, samples, innerOffset, outerOffset);
-    ctx.fillStyle = "rgba(20, 42, 74, 0.92)";
+    ctx.fillStyle = activeGravity === "UP" ? "rgba(24, 54, 94, 0.96)" : "rgba(20, 42, 74, 0.92)";
     ctx.fill();
 
     traceOffsetBand(ctx, samples, -innerOffset, -outerOffset);
-    ctx.fillStyle = "rgba(15, 45, 58, 0.92)";
+    ctx.fillStyle = activeGravity === "DOWN" ? "rgba(17, 58, 72, 0.96)" : "rgba(15, 45, 58, 0.92)";
     ctx.fill();
 
     // Subtle luminous lane surface sheen
     traceOffsetBand(ctx, samples, innerOffset + 3, outerOffset - 3);
-    ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.fillStyle = activeGravity === "UP" ? "rgba(56, 189, 248, 0.22)" : "rgba(56, 189, 248, 0.12)";
     ctx.fill();
 
     traceOffsetBand(ctx, samples, -(innerOffset + 3), -(outerOffset - 3));
-    ctx.fillStyle = "rgba(45, 212, 191, 0.14)";
+    ctx.fillStyle = activeGravity === "DOWN" ? "rgba(45, 212, 191, 0.22)" : "rgba(45, 212, 191, 0.12)";
     ctx.fill();
 
     // Inner channel curbs separating Upper & Lower surfaces
@@ -404,7 +405,8 @@
 
     for (let i = 0; i < connections.length; i++) {
       const cp = connections[i];
-      const pulse = 0.62 + 0.38 * Math.sin(time * 3.1 + cp.phase);
+      const flash = cp.activeFlash || 0;
+      const pulse = Math.min(1, 0.62 + 0.38 * Math.sin(time * 3.1 + cp.phase) + flash * 0.45);
 
       ctx.save();
       ctx.translate(cp.x, cp.y);
@@ -413,9 +415,9 @@
       // Cross-lane magnetic bridge deck connecting Upper (-Y) and Lower (+Y) lanes
       const bridgeW = cp.width;
       const bridgeGrad = ctx.createLinearGradient(0, -hw + 2, 0, hw - 2);
-      bridgeGrad.addColorStop(0, "rgba(56, 189, 248, 0.28)");
-      bridgeGrad.addColorStop(0.5, "rgba(226, 232, 240, 0.22)");
-      bridgeGrad.addColorStop(1, "rgba(45, 212, 191, 0.28)");
+      bridgeGrad.addColorStop(0, flash > 0.1 ? "rgba(56, 189, 248, 0.52)" : "rgba(56, 189, 248, 0.28)");
+      bridgeGrad.addColorStop(0.5, flash > 0.1 ? "rgba(248, 250, 252, 0.45)" : "rgba(226, 232, 240, 0.22)");
+      bridgeGrad.addColorStop(1, flash > 0.1 ? "rgba(45, 212, 191, 0.52)" : "rgba(45, 212, 191, 0.28)");
 
       ctx.fillStyle = bridgeGrad;
       drawRoundedRectPath(ctx, -bridgeW * 0.5, -(hw - 3), bridgeW, (hw - 3) * 2, 7);
@@ -715,28 +717,58 @@
     ctx.restore();
   }
 
+  function drawFlipTrail(ctx, vehicle) {
+    const trail = vehicle.flipTrail;
+    if (!trail || trail.length === 0) return;
+
+    ctx.save();
+    for (let i = 0; i < trail.length; i++) {
+      const pt = trail[i];
+      const color = pt.gravity === "UP" ? "56, 189, 248" : "45, 212, 191";
+      ctx.fillStyle = `rgba(${color}, ${(pt.alpha * 0.45).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4.5 + pt.alpha * 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawVehicle(ctx, vehicle, time) {
-    const laneAccent =
-      vehicle.lane === "UPPER" ? "#38bdf8" : vehicle.lane === "LOWER" ? "#2dd4bf" : "#e2e8f0";
+    drawFlipTrail(ctx, vehicle);
+
+    const polarityAccent = vehicle.gravity === "UP" ? "#38bdf8" : "#2dd4bf";
     const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
+    const switchArc = vehicle.isSwitching ? Math.sin(Math.PI * vehicle.switchProgress) : 0;
+    const hopScale = 1 + 0.24 * switchArc;
 
     ctx.save();
     ctx.translate(vehicle.x, vehicle.y);
     ctx.rotate(vehicle.angle);
+    ctx.scale(hopScale, hopScale);
 
-    // Subtle ground shadow
-    ctx.fillStyle = "rgba(2, 6, 14, 0.58)";
+    // Subtle ground shadow (offsets slightly during gravity switch arc)
+    ctx.fillStyle = `rgba(2, 6, 14, ${(0.58 - switchArc * 0.2).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(-1, 2, 16, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(-1, 2 + switchArc * 3.5, 16, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle magnetic hover underglow
-    ctx.fillStyle = laneAccent;
-    ctx.globalAlpha = 0.18 + speedRatio * 0.14;
+    ctx.fillStyle = polarityAccent;
+    ctx.globalAlpha = 0.2 + speedRatio * 0.14 + switchArc * 0.24;
     ctx.beginPath();
     ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+
+    if (vehicle.isSwitching) {
+      ctx.strokeStyle = polarityAccent;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.85 * switchArc;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 19, 12.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     // Headlight cones
     const beamAlpha = 0.08 + speedRatio * 0.09;
@@ -759,7 +791,7 @@
       for (const nozzleY of [-3.2, 3.2]) {
         const flameGrad = ctx.createLinearGradient(-13, nozzleY, -13 - flameLen, nozzleY);
         flameGrad.addColorStop(0, "#f8fafc");
-        flameGrad.addColorStop(0.4, laneAccent);
+        flameGrad.addColorStop(0.4, polarityAccent);
         flameGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
         ctx.fillStyle = flameGrad;
         ctx.beginPath();
@@ -802,7 +834,7 @@
     ctx.stroke();
 
     // Racing center stripe
-    ctx.fillStyle = laneAccent;
+    ctx.fillStyle = polarityAccent;
     ctx.beginPath();
     ctx.moveTo(12.5, 0);
     ctx.lineTo(4, -2);
@@ -814,7 +846,7 @@
 
     // Rear spoiler wing
     ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = laneAccent;
+    ctx.strokeStyle = polarityAccent;
     ctx.lineWidth = 1;
     drawRoundedRectPath(ctx, -14.2, -7.5, 3.6, 15, 1.2);
     ctx.fill();
@@ -857,7 +889,7 @@
     drawBackdrop(ctx, track, time);
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
-    drawWindingTrackAndLanes(ctx, track);
+    drawWindingTrackAndLanes(ctx, track, vehicle);
     drawConnectionPoints(ctx, track, time);
     drawLaneMarkers(ctx, track);
     drawCornerBeacons(ctx, track, time);

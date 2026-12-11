@@ -121,6 +121,19 @@ body {
   color: var(--text-primary);
 }
 
+.hud-value[data-gravity="UP"] {
+  color: var(--accent-cyan);
+}
+
+.hud-value[data-gravity="DOWN"] {
+  color: var(--accent-teal);
+}
+
+.hud-item.is-pulse {
+  border-color: rgba(248, 250, 252, 0.55);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
 .hud-progress-wrap {
   gap: 8px;
 }
