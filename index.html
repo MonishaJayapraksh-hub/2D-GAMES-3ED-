@@ -18,10 +18,11 @@
         <div class="hud-item">
           <span class="hud-label">SPEED</span>
           <span class="hud-value" id="hudSpeed">0</span>
+          <span class="hud-unit">KM/H</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">GRAVITY</span>
-          <span class="hud-value" id="hudGravity">DOWN</span>
+          <span class="hud-value" id="hudGravity">▼ DOWN</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">ROUTE</span>
@@ -37,6 +38,10 @@
         <div class="hud-item">
           <span class="hud-label">HULL</span>
           <span class="hud-value" id="hudIntegrity">100%</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">HITS</span>
+          <span class="hud-value" id="hudCollisions">0</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">SCORE</span>
@@ -79,6 +84,7 @@
   <script defer src="src/input.js"></script>
   <script defer src="src/vehicle.js"></script>
   <script defer src="src/renderer.js"></script>
+  <script defer src="src/hud.js"></script>
   <script defer src="src/main.js"></script>
 </body>
 </html>

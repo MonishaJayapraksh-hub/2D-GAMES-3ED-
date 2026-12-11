@@ -64,6 +64,9 @@
       boundaryCollisions: 0,
       hazardCollisions: 0,
       integrity: 100,
+      score: 0,
+      maxProgress: startSample.t,
+      hazardFlashTimer: 0,
       hazardStunTimer: 0,
       hazardInvulnTimer: 0,
       slickCooldownTimer: 0,
@@ -151,6 +154,8 @@
           vehicle.collisions += 1;
           vehicle.hazardCollisions += 1;
           vehicle.integrity = Math.max(0, vehicle.integrity - 15);
+          vehicle.score = Math.max(0, vehicle.score - 25);
+          vehicle.hazardFlashTimer = 0.5;
           vehicle.hazardStunTimer = 0.28;
           vehicle.hazardInvulnTimer = 0.9;
           vehicle.hazardToastTimer = 1.7;
@@ -177,6 +182,8 @@
           vehicle.collisions += 1;
           vehicle.hazardCollisions += 1;
           vehicle.integrity = Math.max(0, vehicle.integrity - 5);
+          vehicle.score = Math.max(0, vehicle.score - 15);
+          vehicle.hazardFlashTimer = 0.45;
           vehicle.speed *= 0.46;
           vehicle.slipTimer = 0.8;
           vehicle.slickCooldownTimer = 1.2;
@@ -390,6 +397,9 @@
 
     if (vehicle.boundaryFlashTimer > 0) {
       vehicle.boundaryFlashTimer = Math.max(0, vehicle.boundaryFlashTimer - stepDt);
+    }
+    if (vehicle.hazardFlashTimer > 0) {
+      vehicle.hazardFlashTimer = Math.max(0, vehicle.hazardFlashTimer - stepDt);
     }
     if (vehicle.hazardStunTimer > 0) {
       vehicle.hazardStunTimer = Math.max(0, vehicle.hazardStunTimer - stepDt);
@@ -679,6 +689,7 @@
           if (!wasOffTrack) {
             vehicle.collisions += 1;
             vehicle.boundaryCollisions += 1;
+            vehicle.score = Math.max(0, vehicle.score - 15);
             vehicle.boundaryFlashTimer = 0.42;
             const offDx = nextX - proj.x;
             const offDy = nextY - proj.y;
@@ -744,6 +755,14 @@
         vehicle.activeSegmentId,
         proj.t
       );
+
+      if (vehicle.progress > vehicle.maxProgress) {
+        vehicle.score += (vehicle.progress - vehicle.maxProgress) * 1000;
+        vehicle.maxProgress = vehicle.progress;
+      }
+      if (!vehicle.isOffTrack && vehicle.cornerState === "APEX" && absSpeed > 80) {
+        vehicle.score += 18 * stepDt;
+      }
 
       if (vehicle.isOffTrack) {
         vehicle.lane = "OFF_TRACK";

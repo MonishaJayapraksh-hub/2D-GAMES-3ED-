@@ -1,0 +1,275 @@
+(() => {
+  "use strict";
+
+  const GravTrack = (window.GravTrack = window.GravTrack || {});
+
+  function createHudController() {
+    const stageWrap = document.getElementById("stageWrap");
+    const hudLevel = document.getElementById("hudLevel");
+    const hudSpeed = document.getElementById("hudSpeed");
+    const hudGravity = document.getElementById("hudGravity");
+    const hudGravityItem = hudGravity ? hudGravity.closest(".hud-item") : null;
+    const hudRoute = document.getElementById("hudRoute");
+    const hudRouteItem = hudRoute ? hudRoute.closest(".hud-item") : null;
+    const hudProgress = document.getElementById("hudProgress");
+    const hudProgressFill = document.getElementById("hudProgressFill");
+    const hudIntegrity = document.getElementById("hudIntegrity");
+    const hudIntegrityItem = hudIntegrity ? hudIntegrity.closest(".hud-item") : null;
+    const hudCollisions = document.getElementById("hudCollisions");
+    const hudCollisionsItem = hudCollisions ? hudCollisions.closest(".hud-item") : null;
+    const hudScore = document.getElementById("hudScore");
+    const hudToast = document.getElementById("hudToast");
+
+    const uiState = {
+      lastGravity: null,
+      gravityPulseTimer: 0,
+      wasOffTrack: false,
+      recoveryToastTimer: 0
+    };
+
+    function clearToastClasses() {
+      if (!hudToast) return;
+      hudToast.classList.remove(
+        "is-warning",
+        "is-recovery",
+        "is-corner-apex",
+        "is-corner-drift",
+        "is-route-choice",
+        "is-hazard-slick"
+      );
+    }
+
+    function setToast(message, variantClass) {
+      if (!hudToast) return;
+      clearToastClasses();
+      hudToast.textContent = message;
+      if (variantClass && message) {
+        hudToast.classList.add(variantClass);
+      }
+    }
+
+    function updateRouteDisplay(vehicle) {
+      if (!hudRoute) return;
+
+      if (vehicle.isOffTrack) {
+        hudRoute.textContent = "OFF TRACK";
+        hudRoute.setAttribute("data-route", "OFF_TRACK");
+        if (hudRouteItem) {
+          hudRouteItem.classList.add("is-warning");
+          hudRouteItem.classList.remove("is-split-hint");
+        }
+        return;
+      }
+
+      if (hudRouteItem) {
+        hudRouteItem.classList.remove("is-warning");
+        hudRouteItem.classList.toggle("is-split-hint", vehicle.isNearSplit);
+      }
+
+      if (vehicle.activeSegmentId === "routeA") {
+        hudRoute.textContent = "ROUTE A";
+        hudRoute.setAttribute("data-route", "ROUTE_A");
+      } else if (vehicle.activeSegmentId === "routeB") {
+        hudRoute.textContent = "ROUTE B";
+        hudRoute.setAttribute("data-route", "ROUTE_B");
+      } else if (vehicle.activeSegmentId === "mainEnd" && vehicle.chosenRoute) {
+        const tag = vehicle.chosenRoute === "ROUTE A" ? "A" : "B";
+        hudRoute.textContent = `MAIN • ${tag}`;
+        hudRoute.setAttribute(
+          "data-route",
+          vehicle.chosenRoute === "ROUTE A" ? "ROUTE_A" : "ROUTE_B"
+        );
+      } else {
+        hudRoute.textContent = "MAIN";
+        hudRoute.setAttribute("data-route", "MAIN");
+      }
+    }
+
+    function updateToastFeedback(vehicle, dt) {
+      if (vehicle.isOffTrack) {
+        uiState.recoveryToastTimer = 0;
+        setToast("OFF TRACK! STEER BACK TO TRACK", "is-warning");
+        return;
+      }
+
+      if (uiState.wasOffTrack) {
+        uiState.recoveryToastTimer = 1.1;
+      }
+
+      if (uiState.recoveryToastTimer > 0) {
+        uiState.recoveryToastTimer = Math.max(0, uiState.recoveryToastTimer - dt);
+        if (uiState.recoveryToastTimer > 0) {
+          setToast("BACK ON TRACK", "is-recovery");
+        } else {
+          setToast("", null);
+        }
+        return;
+      }
+
+      if (vehicle.hazardToastTimer > 0) {
+        if (vehicle.lastHazardType === "barrier") {
+          setToast("BARRIER IMPACT! (-15% HULL) — FLIP LANE", "is-warning");
+        } else {
+          setToast("SLIPPERY PATCH! (-5% HULL) — LOW GRIP", "is-hazard-slick");
+        }
+        return;
+      }
+
+      if (vehicle.routeToastTimer > 0) {
+        setToast(
+          vehicle.chosenRoute === "ROUTE A"
+            ? "ROUTE A SELECTED: RIDGE"
+            : "ROUTE B SELECTED: VALLEY",
+          "is-route-choice"
+        );
+        return;
+      }
+
+      if (vehicle.rejoinToastTimer > 0) {
+        setToast("REJOINED MAIN TRACK", "is-recovery");
+        return;
+      }
+
+      if (vehicle.isNearSplit) {
+        if (vehicle.forkIntent === "routeA") {
+          setToast("SPLIT: TAKING ROUTE A (LEFT)", "is-route-choice");
+        } else if (vehicle.forkIntent === "routeB") {
+          setToast("SPLIT: TAKING ROUTE B (RIGHT)", "is-route-choice");
+        } else {
+          setToast("SPLIT AHEAD — STEER LEFT (A) OR RIGHT (D)", "is-route-choice");
+        }
+        return;
+      }
+
+      if (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT") {
+        const isApex = vehicle.cornerState === "APEX";
+        setToast(
+          isApex ? "APEX GRIP" : "CORNER DRIFT — FLIP FOR APEX",
+          isApex ? "is-corner-apex" : "is-corner-drift"
+        );
+        return;
+      }
+
+      if (hudToast && hudToast.textContent !== "") {
+        setToast("", null);
+      }
+    }
+
+    function update(vehicle, dt = 0, meta = {}) {
+      if (!vehicle) return;
+
+      if (hudLevel && meta.levelLabel) {
+        hudLevel.textContent = meta.levelLabel;
+      }
+
+      // Speed readout + speed state attribute
+      if (hudSpeed) {
+        const absSpd = Math.round(Math.abs(vehicle.speed));
+        hudSpeed.textContent = String(absSpd);
+        if (vehicle.isOffTrack) {
+          hudSpeed.setAttribute("data-speed", "slow");
+        } else if (absSpd >= 205) {
+          hudSpeed.setAttribute("data-speed", "fast");
+        } else {
+          hudSpeed.removeAttribute("data-speed");
+        }
+      }
+
+      // Gravity direction readout + pulse feedback
+      if (hudGravity) {
+        if (uiState.lastGravity !== vehicle.gravity) {
+          hudGravity.textContent = vehicle.gravity === "UP" ? "▲ UP" : "▼ DOWN";
+          hudGravity.setAttribute("data-gravity", vehicle.gravity);
+          if (uiState.lastGravity !== null && hudGravityItem) {
+            hudGravityItem.classList.add("is-pulse");
+            uiState.gravityPulseTimer = 0.24;
+          }
+          uiState.lastGravity = vehicle.gravity;
+        }
+      }
+
+      if (uiState.gravityPulseTimer > 0) {
+        uiState.gravityPulseTimer = Math.max(0, uiState.gravityPulseTimer - dt);
+        if (uiState.gravityPulseTimer === 0 && hudGravityItem) {
+          hudGravityItem.classList.remove("is-pulse");
+        }
+      }
+
+      // Route display
+      updateRouteDisplay(vehicle);
+
+      // Track progress bar + percentage
+      const pct = Math.round(vehicle.progress * 100);
+      if (hudProgress) {
+        hudProgress.textContent = `${pct}%`;
+      }
+      if (hudProgressFill) {
+        hudProgressFill.style.width = `${pct}%`;
+      }
+
+      // Hull integrity & collision count
+      if (hudIntegrity) {
+        const hull = Math.round(vehicle.integrity);
+        hudIntegrity.textContent = `${hull}%`;
+        if (hull <= 30) {
+          hudIntegrity.setAttribute("data-integrity", "danger");
+        } else if (hull <= 65) {
+          hudIntegrity.setAttribute("data-integrity", "warn");
+        } else {
+          hudIntegrity.removeAttribute("data-integrity");
+        }
+        if (hudIntegrityItem) {
+          hudIntegrityItem.classList.toggle("is-warning", vehicle.hazardFlashTimer > 0);
+        }
+      }
+
+      if (hudCollisions) {
+        hudCollisions.textContent = String(vehicle.collisions || 0);
+        if (hudCollisionsItem) {
+          hudCollisionsItem.classList.toggle(
+            "is-warning",
+            vehicle.isOffTrack || vehicle.hazardFlashTimer > 0
+          );
+        }
+      }
+
+      if (hudScore) {
+        hudScore.textContent = String(Math.max(0, Math.round(vehicle.score || 0)));
+      }
+
+      // Stage border alerts & toast message
+      if (stageWrap) {
+        stageWrap.classList.toggle("is-off-track", vehicle.isOffTrack);
+        stageWrap.classList.toggle(
+          "is-hazard-hit",
+          !vehicle.isOffTrack && vehicle.hazardFlashTimer > 0
+        );
+      }
+
+      updateToastFeedback(vehicle, dt);
+      uiState.wasOffTrack = vehicle.isOffTrack;
+    }
+
+    function reset() {
+      uiState.lastGravity = null;
+      uiState.gravityPulseTimer = 0;
+      uiState.wasOffTrack = false;
+      uiState.recoveryToastTimer = 0;
+      if (hudGravityItem) hudGravityItem.classList.remove("is-pulse");
+      if (stageWrap) {
+        stageWrap.classList.remove("is-off-track", "is-hazard-hit");
+      }
+      setToast("", null);
+    }
+
+    return {
+      update,
+      reset,
+      setToast
+    };
+  }
+
+  GravTrack.HUD = {
+    createHudController
+  };
+})();
