@@ -88,6 +88,13 @@
   function drawBackdrop(ctx, track, time) {
     const w = track.width;
     const h = track.height;
+    const levelIdx = track.levelIndex || 0;
+    const themeGlow =
+      levelIdx === 1
+        ? ["99, 102, 241", "45, 212, 191"]
+        : levelIdx === 2
+          ? ["245, 158, 11", "56, 189, 248"]
+          : ["56, 189, 248", "45, 212, 191"];
 
     const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
     bgGrad.addColorStop(0, "#050912");
@@ -97,16 +104,25 @@
     ctx.fillRect(0, 0, w, h);
 
     const glowA = ctx.createRadialGradient(w * 0.45, h * 0.28, 30, w * 0.45, h * 0.28, w * 0.52);
-    glowA.addColorStop(0, "rgba(56, 189, 248, 0.11)");
-    glowA.addColorStop(1, "rgba(56, 189, 248, 0)");
+    glowA.addColorStop(0, `rgba(${themeGlow[0]}, 0.12)`);
+    glowA.addColorStop(1, `rgba(${themeGlow[0]}, 0)`);
     ctx.fillStyle = glowA;
     ctx.fillRect(0, 0, w, h);
 
     const glowB = ctx.createRadialGradient(w * 0.78, h * 0.72, 20, w * 0.78, h * 0.72, w * 0.45);
-    glowB.addColorStop(0, "rgba(45, 212, 191, 0.08)");
-    glowB.addColorStop(1, "rgba(45, 212, 191, 0)");
+    glowB.addColorStop(0, `rgba(${themeGlow[1]}, 0.09)`);
+    glowB.addColorStop(1, `rgba(${themeGlow[1]}, 0)`);
     ctx.fillStyle = glowB;
     ctx.fillRect(0, 0, w, h);
+
+    // Subtle orbital horizon arc behind track arena
+    ctx.save();
+    ctx.strokeStyle = `rgba(${themeGlow[0]}, 0.11)`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(w * 0.52, h * 1.18, h * 0.96, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    ctx.restore();
 
     const stars = track.scenery.stars;
     for (let i = 0; i < stars.length; i++) {
@@ -224,6 +240,10 @@
       ctx.moveTo(p.x, colTopY + 12);
       ctx.lineTo(p.x, floorY - 8);
       ctx.stroke();
+
+      // Anchor footing bracket on arena floor
+      ctx.fillStyle = "rgba(30, 48, 82, 0.7)";
+      ctx.fillRect(p.x - 9, floorY - 4, 18, 4);
       ctx.restore();
     }
   }
@@ -949,6 +969,17 @@
 
     const pulse = 0.72 + 0.28 * Math.sin(time * 3);
     const pylonOffset = halfWidth + 10;
+
+    // Subtle laser gantry beam spanning between gate pylons
+    ctx.strokeStyle = accentColor;
+    ctx.globalAlpha = 0.24 * pulse;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -pylonOffset);
+    ctx.lineTo(0, pylonOffset);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
     for (const dir of [-1, 1]) {
       ctx.fillStyle = "#16243d";
       ctx.strokeStyle = accentColor;
@@ -1354,12 +1385,25 @@
     ctx.closePath();
     ctx.fill();
 
-    // Rear spoiler wing
+    // Rear spoiler wing + accent endplates
     ctx.fillStyle = "#1e293b";
     ctx.strokeStyle = polarityAccent;
     ctx.lineWidth = 1;
     drawRoundedRectPath(ctx, -14.2, -7.5, 3.6, 15, 1.2);
     ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = polarityAccent;
+    ctx.fillRect(-14.2, -7.8, 3.6, 1.6);
+    ctx.fillRect(-14.2, 6.2, 3.6, 1.6);
+
+    // Subtle side-pod specular edge highlights
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.35)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(9, -4.4);
+    ctx.lineTo(-9, -5.6);
+    ctx.moveTo(9, 4.4);
+    ctx.lineTo(-9, 5.6);
     ctx.stroke();
 
     // Tinted glass cockpit canopy
