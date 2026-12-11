@@ -33,6 +33,43 @@
     ctx.closePath();
   }
 
+  function traceOffsetBand(ctx, samples, offsetA, offsetB) {
+    if (!samples || samples.length < 2) return;
+    ctx.beginPath();
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const px = s.x + s.nx * offsetA;
+      const py = s.y + s.ny * offsetA;
+      if (i === 0) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    for (let i = samples.length - 1; i >= 0; i--) {
+      const s = samples[i];
+      const px = s.x + s.nx * offsetB;
+      const py = s.y + s.ny * offsetB;
+      ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function traceOffsetLine(ctx, samples, offset) {
+    if (!samples || samples.length === 0) return;
+    ctx.beginPath();
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const px = s.x + s.nx * offset;
+      const py = s.y + s.ny * offset;
+      if (i === 0) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+  }
+
   function drawRoundedRectPath(ctx, x, y, width, height, radius) {
     const r = Math.min(radius, width * 0.5, height * 0.5);
     ctx.beginPath();
@@ -52,7 +89,6 @@
     const w = track.width;
     const h = track.height;
 
-    // Deep night-circuit radial background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
     bgGrad.addColorStop(0, "#050912");
     bgGrad.addColorStop(0.55, "#0a1324");
@@ -60,7 +96,6 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle atmospheric glows behind the racing arena
     const glowA = ctx.createRadialGradient(w * 0.45, h * 0.28, 30, w * 0.45, h * 0.28, w * 0.52);
     glowA.addColorStop(0, "rgba(56, 189, 248, 0.11)");
     glowA.addColorStop(1, "rgba(56, 189, 248, 0)");
@@ -73,7 +108,6 @@
     ctx.fillStyle = glowB;
     ctx.fillRect(0, 0, w, h);
 
-    // Seeded starfield
     const stars = track.scenery.stars;
     for (let i = 0; i < stars.length; i++) {
       const star = stars[i];
@@ -84,7 +118,6 @@
       ctx.fill();
     }
 
-    // Subtle arena telemetry grid
     ctx.strokeStyle = "rgba(56, 189, 248, 0.055)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -104,7 +137,6 @@
     const h = track.height;
     const horizonY = h - 74;
 
-    // Distant silhouette towers
     const skyline = track.scenery.skyline;
     for (let i = 0; i < skyline.length; i++) {
       const b = skyline[i];
@@ -117,7 +149,6 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(b.x + 0.5, topY + 0.5, b.width - 1, b.height + 9);
 
-      // Subtle window strips
       ctx.fillStyle = "rgba(56, 189, 248, 0.1)";
       for (let row = 0; row < b.windowRows; row++) {
         const wy = topY + 12 + row * 16;
@@ -142,7 +173,6 @@
       }
     }
 
-    // Lower arena deck floor
     const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
     floorGrad.addColorStop(0, "rgba(12, 22, 42, 0.92)");
     floorGrad.addColorStop(1, "rgba(5, 9, 18, 0.98)");
@@ -156,7 +186,6 @@
     ctx.lineTo(w, horizonY);
     ctx.stroke();
 
-    // Perspective deck grid lines
     ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -173,7 +202,6 @@
 
     for (let i = 0; i < pylons.length; i++) {
       const p = pylons[i];
-      // Anchor support column extending downward from the track ribbon
       const colTopY = p.y + 8;
       if (colTopY >= floorY - 12) continue;
 
@@ -189,7 +217,6 @@
       ctx.lineTo(p.x, floorY);
       ctx.stroke();
 
-      // Thin glowing energy core inside pylon
       const pulse = 0.22 + 0.16 * Math.sin(time * 2 + p.beaconPhase);
       ctx.strokeStyle = `rgba(45, 212, 191, ${pulse.toFixed(3)})`;
       ctx.lineWidth = 1.5;
@@ -211,7 +238,6 @@
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
 
-      // Post backing
       ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
       ctx.strokeStyle = "rgba(245, 158, 11, 0.65)";
       ctx.lineWidth = 1.5;
@@ -219,7 +245,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Warning chevron
       ctx.strokeStyle = `rgba(251, 191, 36, ${pulse.toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -232,10 +257,11 @@
     }
   }
 
-  function drawWindingTrack(ctx, track) {
+  function drawWindingTrackAndLanes(ctx, track) {
     const samples = track.samples;
     const hw = track.halfWidth;
     const cw = track.casingWidth;
+    const { innerOffset, outerOffset, centerOffset } = track.lanes;
 
     ctx.save();
 
@@ -244,7 +270,7 @@
     ctx.lineJoin = "round";
     ctx.beginPath();
     tracePolyline(ctx, samples);
-    ctx.strokeStyle = "rgba(2, 6, 14, 0.72)";
+    ctx.strokeStyle = "rgba(2, 6, 14, 0.76)";
     ctx.lineWidth = (hw + cw) * 2 + 16;
     ctx.stroke();
 
@@ -260,17 +286,40 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 3. Main track surface bed
+    // 3. Recessed central gravity transition channel
     traceRibbon(ctx, samples, hw);
-    ctx.fillStyle = "#0b1323";
+    ctx.fillStyle = "#070d18";
     ctx.fill();
 
-    // Inner track lane shading band
-    traceRibbon(ctx, samples, hw * 0.56);
-    ctx.fillStyle = "rgba(22, 36, 63, 0.48)";
+    // 4. Upper and Lower connected driving surface lanes
+    traceOffsetBand(ctx, samples, innerOffset, outerOffset);
+    ctx.fillStyle = "rgba(20, 42, 74, 0.92)";
     ctx.fill();
 
-    // 4. Outer corner kerbs on tight turns
+    traceOffsetBand(ctx, samples, -innerOffset, -outerOffset);
+    ctx.fillStyle = "rgba(15, 45, 58, 0.92)";
+    ctx.fill();
+
+    // Subtle luminous lane surface sheen
+    traceOffsetBand(ctx, samples, innerOffset + 3, outerOffset - 3);
+    ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.fill();
+
+    traceOffsetBand(ctx, samples, -(innerOffset + 3), -(outerOffset - 3));
+    ctx.fillStyle = "rgba(45, 212, 191, 0.14)";
+    ctx.fill();
+
+    // Inner channel curbs separating Upper & Lower surfaces
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.58)";
+    traceOffsetLine(ctx, samples, innerOffset);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.58)";
+    traceOffsetLine(ctx, samples, -innerOffset);
+    ctx.stroke();
+
+    // 5. Outer corner kerbs on tight turns
     const kerbThreshold = 0.0055;
     for (let i = 0; i < samples.length - 1; i++) {
       const a = samples[i];
@@ -293,11 +342,11 @@
       ctx.fill();
     }
 
-    // 5. Crisp track border rails
+    // 6. Outer magnetic boundary rails
     const upperPts = samples.map((s) => s.upper);
     const lowerPts = samples.map((s) => s.lower);
 
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = "#38bdf8";
     ctx.beginPath();
     tracePolyline(ctx, upperPts);
@@ -308,31 +357,269 @@
     tracePolyline(ctx, lowerPts);
     ctx.stroke();
 
-    // 6. Dashed centerline & directional chevrons
+    // 7. Central channel guide line
     ctx.save();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 14]);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 12]);
     ctx.beginPath();
     tracePolyline(ctx, samples);
     ctx.stroke();
     ctx.restore();
 
-    // Directional flow chevrons every ~160px along track
-    for (let i = 18; i < samples.length - 16; i += 20) {
+    // 8. Directional lane chevrons & surface grip ticks on Upper and Lower lanes
+    for (let i = 10; i < samples.length - 10; i += 14) {
       const s = samples[i];
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.rotate(s.angle);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
-      ctx.lineWidth = 2;
+
+      // Upper lane chevron (local -Y is +N)
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.56)";
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(-6, -7);
-      ctx.lineTo(3, 0);
-      ctx.lineTo(-6, 7);
+      ctx.moveTo(-4, -centerOffset - 4);
+      ctx.lineTo(3, -centerOffset);
+      ctx.lineTo(-4, -centerOffset + 4);
       ctx.stroke();
+
+      // Lower lane chevron (local +Y is -N)
+      ctx.strokeStyle = "rgba(94, 234, 212, 0.56)";
+      ctx.beginPath();
+      ctx.moveTo(-4, centerOffset - 4);
+      ctx.lineTo(3, centerOffset);
+      ctx.lineTo(-4, centerOffset + 4);
+      ctx.stroke();
+
       ctx.restore();
     }
+
+    ctx.restore();
+  }
+
+  function drawConnectionPoints(ctx, track, time) {
+    const connections = track.connectionPoints;
+    const hw = track.halfWidth;
+    const { centerOffset } = track.lanes;
+
+    for (let i = 0; i < connections.length; i++) {
+      const cp = connections[i];
+      const pulse = 0.62 + 0.38 * Math.sin(time * 3.1 + cp.phase);
+
+      ctx.save();
+      ctx.translate(cp.x, cp.y);
+      ctx.rotate(cp.angle);
+
+      // Cross-lane magnetic bridge deck connecting Upper (-Y) and Lower (+Y) lanes
+      const bridgeW = cp.width;
+      const bridgeGrad = ctx.createLinearGradient(0, -hw + 2, 0, hw - 2);
+      bridgeGrad.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+      bridgeGrad.addColorStop(0.5, "rgba(226, 232, 240, 0.22)");
+      bridgeGrad.addColorStop(1, "rgba(45, 212, 191, 0.28)");
+
+      ctx.fillStyle = bridgeGrad;
+      drawRoundedRectPath(ctx, -bridgeW * 0.5, -(hw - 3), bridgeW, (hw - 3) * 2, 7);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.45 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Glowing vertical energy link connecting both driving surfaces
+      const beamGrad = ctx.createLinearGradient(0, -centerOffset, 0, centerOffset);
+      beamGrad.addColorStop(0, "#38bdf8");
+      beamGrad.addColorStop(0.5, "#f8fafc");
+      beamGrad.addColorStop(1, "#2dd4bf");
+      ctx.strokeStyle = beamGrad;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -centerOffset);
+      ctx.lineTo(0, centerOffset);
+      ctx.stroke();
+
+      // Anchor node on Upper Lane (-centerOffset)
+      ctx.fillStyle = "#081224";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -centerOffset, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#7dd3fc";
+      ctx.beginPath();
+      ctx.arc(0, -centerOffset, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Anchor node on Lower Lane (+centerOffset)
+      ctx.fillStyle = "#081224";
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, centerOffset, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#5eead4";
+      ctx.beginPath();
+      ctx.arc(0, centerOffset, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Central switch-zone diamond hub with bi-directional arrows
+      ctx.fillStyle = "rgba(8, 15, 29, 0.94)";
+      ctx.strokeStyle = `rgba(248, 250, 252, ${(0.65 + 0.3 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Upward chevron toward Upper Lane (-Y)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -2);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(3.5, -2);
+      ctx.stroke();
+
+      // Downward chevron toward Lower Lane (+Y)
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.beginPath();
+      ctx.moveTo(-3.5, 2);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(3.5, 2);
+      ctx.stroke();
+
+      // Outer rail connection terminal markers
+      for (const side of [-1, 1]) {
+        const railY = side * hw;
+        ctx.fillStyle = side < 0 ? "#38bdf8" : "#2dd4bf";
+        drawRoundedRectPath(ctx, -6, railY - 3, 12, 6, 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawLaneMarkerBadge(ctx, pos, anchorX, anchorY, text, arrowDir, color) {
+    ctx.save();
+
+    // Subtle leader line connecting marker badge to its lane rail
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, anchorY);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    const badgeW = 72;
+    const badgeH = 20;
+    ctx.fillStyle = "rgba(8, 14, 28, 0.92)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    drawRoundedRectPath(ctx, pos.x - badgeW * 0.5, pos.y - badgeH * 0.5, badgeW, badgeH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Directional triangle icon inside pill
+    const iconX = pos.x - 23;
+    const iconY = pos.y;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (arrowDir < 0) {
+      ctx.moveTo(iconX, iconY - 4);
+      ctx.lineTo(iconX + 4, iconY + 3);
+      ctx.lineTo(iconX - 4, iconY + 3);
+    } else {
+      ctx.moveTo(iconX, iconY + 4);
+      ctx.lineTo(iconX + 4, iconY - 3);
+      ctx.lineTo(iconX - 4, iconY - 3);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#e8f1ff";
+    ctx.font = "800 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, pos.x - 14, pos.y + 0.5);
+
+    ctx.restore();
+  }
+
+  function drawLaneMarkers(ctx, track) {
+    const markers = track.laneMarkers;
+    const hw = track.halfWidth;
+
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
+      const upperRailX = m.x + m.nx * hw;
+      const upperRailY = m.y + m.ny * hw;
+      const lowerRailX = m.x - m.nx * hw;
+      const lowerRailY = m.y - m.ny * hw;
+
+      drawLaneMarkerBadge(ctx, m.upperLabelPos, upperRailX, upperRailY, "UPPER", -1, "#38bdf8");
+      drawLaneMarkerBadge(ctx, m.lowerLabelPos, lowerRailX, lowerRailY, "LOWER", 1, "#2dd4bf");
+    }
+  }
+
+  function drawLaneLegend(ctx) {
+    ctx.save();
+    const x = 28;
+    const y = 24;
+    const w = 348;
+    const h = 30;
+
+    ctx.fillStyle = "rgba(8, 14, 28, 0.88)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+    ctx.lineWidth = 1.2;
+    drawRoundedRectPath(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+
+    // Upper lane swatch
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(x + 16, y + h * 0.5, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText("UPPER LANE", x + 26, y + h * 0.5 + 0.5);
+
+    // Lower lane swatch
+    ctx.fillStyle = "#2dd4bf";
+    ctx.beginPath();
+    ctx.arc(x + 122, y + h * 0.5, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText("LOWER LANE", x + 132, y + h * 0.5 + 0.5);
+
+    // Switch link diamond icon
+    const lx = x + 236;
+    const ly = y + h * 0.5;
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - 5);
+    ctx.lineTo(lx + 5, ly);
+    ctx.lineTo(lx, ly + 5);
+    ctx.lineTo(lx - 5, ly);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText("SWITCH LINK", x + 247, y + h * 0.5 + 0.5);
 
     ctx.restore();
   }
@@ -342,7 +629,6 @@
     ctx.translate(gate.x, gate.y);
     ctx.rotate(gate.angle);
 
-    // Checkered line across track corridor
     const squares = 8;
     const cellH = (halfWidth * 2) / squares;
     const stripW = 12;
@@ -354,7 +640,6 @@
       }
     }
 
-    // Twin glowing gantry pylons outside rails
     const pulse = 0.72 + 0.28 * Math.sin(time * 3);
     const pylonOffset = halfWidth + 10;
     for (const dir of [-1, 1]) {
@@ -373,7 +658,6 @@
       ctx.globalAlpha = 1;
     }
 
-    // Gate label badge
     ctx.rotate(-gate.angle);
     const badgeW = 62;
     const badgeH = 20;
@@ -422,11 +706,14 @@
     drawBackdrop(ctx, track, time);
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
-    drawWindingTrack(ctx, track);
+    drawWindingTrackAndLanes(ctx, track);
+    drawConnectionPoints(ctx, track, time);
+    drawLaneMarkers(ctx, track);
     drawCornerBeacons(ctx, track, time);
     drawGate(ctx, track.startGate, track.halfWidth, "START", "#38bdf8", time);
     drawGate(ctx, track.finishGate, track.halfWidth, "FINISH", "#2dd4bf", time);
     drawStageFrame(ctx, track.width, track.height);
+    drawLaneLegend(ctx);
   }
 
   GravTrack.Renderer = {

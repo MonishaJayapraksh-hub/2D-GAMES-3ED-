@@ -3,8 +3,11 @@
 
   const GravTrack = (window.GravTrack = window.GravTrack || {});
 
-  const TRACK_HALF_WIDTH = 40;
+  const TRACK_HALF_WIDTH = 44;
   const TRACK_CASING_WIDTH = 10;
+  const LANE_INNER_OFFSET = 13;
+  const LANE_OUTER_OFFSET = 41;
+  const LANE_CENTER_OFFSET = (LANE_INNER_OFFSET + LANE_OUTER_OFFSET) * 0.5;
   const SAMPLE_STEP = 8;
 
   const CONTROL_POINTS = [
@@ -26,6 +29,9 @@
     { x: 835, y: 585 },
     { x: 1085, y: 585 }
   ];
+
+  const CONNECTION_FRACTIONS = [0.12, 0.25, 0.37, 0.46, 0.61, 0.73, 0.86];
+  const LANE_MARKER_FRACTIONS = [0.055, 0.54, 0.925];
 
   function createSeededRandom(seed) {
     let s = seed >>> 0;
@@ -150,7 +156,7 @@
 
       const tx = dx / len;
       const ty = dy / len;
-      // Normal A points "left/upper" relative to travel, Normal B points "right/lower"
+      // Normal (+nx, +ny) points toward Upper Lane; (-nx, -ny) points toward Lower Lane
       const nx = ty;
       const ny = -tx;
 
@@ -176,9 +182,74 @@
         x: samples[i].x - nx * halfWidth,
         y: samples[i].y - ny * halfWidth
       };
+      samples[i].upperCenter = {
+        x: samples[i].x + nx * LANE_CENTER_OFFSET,
+        y: samples[i].y + ny * LANE_CENTER_OFFSET
+      };
+      samples[i].lowerCenter = {
+        x: samples[i].x - nx * LANE_CENTER_OFFSET,
+        y: samples[i].y - ny * LANE_CENTER_OFFSET
+      };
     }
 
     return samples;
+  }
+
+  function findSampleIndexByFraction(samples, tFraction) {
+    const clamped = Math.max(0, Math.min(1, tFraction));
+    return Math.min(samples.length - 2, Math.max(1, Math.round(clamped * (samples.length - 1))));
+  }
+
+  function buildLaneFeatures(samples) {
+    const connectionPoints = CONNECTION_FRACTIONS.map((frac, idx) => {
+      const sampleIndex = findSampleIndexByFraction(samples, frac);
+      const sp = samples[sampleIndex];
+      return {
+        id: `link-${idx + 1}`,
+        label: `S${idx + 1}`,
+        sampleIndex,
+        s: sp.s,
+        t: sp.t,
+        x: sp.x,
+        y: sp.y,
+        tx: sp.tx,
+        ty: sp.ty,
+        nx: sp.nx,
+        ny: sp.ny,
+        angle: sp.angle,
+        width: 34,
+        upperAnchor: { ...sp.upperCenter },
+        lowerAnchor: { ...sp.lowerCenter },
+        phase: idx * 0.85
+      };
+    });
+
+    const laneMarkers = LANE_MARKER_FRACTIONS.map((frac, idx) => {
+      const sampleIndex = findSampleIndexByFraction(samples, frac);
+      const sp = samples[sampleIndex];
+      return {
+        id: `lane-marker-${idx + 1}`,
+        sampleIndex,
+        x: sp.x,
+        y: sp.y,
+        nx: sp.nx,
+        ny: sp.ny,
+        angle: sp.angle,
+        upperLabelPos: {
+          x: sp.x + sp.nx * (TRACK_HALF_WIDTH + 24),
+          y: sp.y + sp.ny * (TRACK_HALF_WIDTH + 24)
+        },
+        lowerLabelPos: {
+          x: sp.x - sp.nx * (TRACK_HALF_WIDTH + 24),
+          y: sp.y - sp.ny * (TRACK_HALF_WIDTH + 24)
+        }
+      };
+    });
+
+    return {
+      connectionPoints,
+      laneMarkers
+    };
   }
 
   function buildScenery(samples, width, height) {
@@ -259,6 +330,7 @@
     const dense = buildDenseSpline(CONTROL_POINTS, 28);
     const { samples, totalLength } = resampleUniformly(dense, SAMPLE_STEP);
     enrichTrackSamples(samples, TRACK_HALF_WIDTH);
+    const { connectionPoints, laneMarkers } = buildLaneFeatures(samples);
     const scenery = buildScenery(samples, width, height);
 
     return {
@@ -266,8 +338,15 @@
       height,
       halfWidth: TRACK_HALF_WIDTH,
       casingWidth: TRACK_CASING_WIDTH,
+      lanes: {
+        innerOffset: LANE_INNER_OFFSET,
+        outerOffset: LANE_OUTER_OFFSET,
+        centerOffset: LANE_CENTER_OFFSET
+      },
       totalLength,
       samples,
+      connectionPoints,
+      laneMarkers,
       startGate: samples[4],
       finishGate: samples[samples.length - 5],
       scenery
@@ -277,6 +356,9 @@
   GravTrack.Track = {
     createCircuit,
     TRACK_HALF_WIDTH,
-    TRACK_CASING_WIDTH
+    TRACK_CASING_WIDTH,
+    LANE_INNER_OFFSET,
+    LANE_OUTER_OFFSET,
+    LANE_CENTER_OFFSET
   };
 })();
