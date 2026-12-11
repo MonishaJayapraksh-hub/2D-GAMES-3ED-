@@ -331,7 +331,9 @@
     }
     const dt = Math.min(0.05, Math.max(0, (timestampMs - state.lastFrameMs) / 1000));
     state.lastFrameMs = timestampMs;
-    state.elapsedTime += dt;
+    if (state.gameState !== "PAUSED") {
+      state.elapsedTime += dt;
+    }
 
     if (track && vehicle && inputController && GravTrack.Vehicle) {
       const inputState = inputController.consumeState();
@@ -370,6 +372,8 @@
           startOrRestartRace();
         }
       } else if (state.gameState === "FINISH") {
+        GravTrack.Vehicle.updateVisualEffects(vehicle, track, dt);
+        vehicle.speed *= Math.max(0, 1 - 5 * dt);
         if (inputState.confirm) {
           if (state.currentLevelIndex < levels.length - 1) {
             handleOverlayAction("nextLevel");
@@ -380,6 +384,8 @@
           startOrRestartRace();
         }
       } else if (state.gameState === "FAILED") {
+        GravTrack.Vehicle.updateVisualEffects(vehicle, track, dt);
+        vehicle.speed *= Math.max(0, 1 - 6 * dt);
         if (inputState.confirm || inputState.restart) {
           startOrRestartRace();
         }

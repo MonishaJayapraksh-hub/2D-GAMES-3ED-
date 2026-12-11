@@ -434,11 +434,11 @@
     return proj;
   }
 
-  function updateVehicle(vehicle, track, input, dt) {
+  function updateVisualEffects(vehicle, track, dt) {
     const stepDt = Math.min(0.05, Math.max(0, dt));
-    if (stepDt === 0) return;
+    if (stepDt === 0 || !vehicle) return;
 
-    if (track.connectionPoints) {
+    if (track && track.connectionPoints) {
       for (let i = 0; i < track.connectionPoints.length; i++) {
         const cp = track.connectionPoints[i];
         if (cp.activeFlash > 0) {
@@ -447,7 +447,7 @@
       }
     }
 
-    if (track.hazards) {
+    if (track && track.hazards) {
       for (let i = 0; i < track.hazards.length; i++) {
         const h = track.hazards[i];
         if (h.hitFlash > 0) {
@@ -468,32 +468,12 @@
         vehicle.screenShakePower = 0;
       }
     }
+
     for (let i = vehicle.impactRipples.length - 1; i >= 0; i--) {
       vehicle.impactRipples[i].life -= stepDt;
       if (vehicle.impactRipples[i].life <= 0) {
         vehicle.impactRipples.splice(i, 1);
       }
-    }
-    if (vehicle.hazardStunTimer > 0) {
-      vehicle.hazardStunTimer = Math.max(0, vehicle.hazardStunTimer - stepDt);
-    }
-    if (vehicle.hazardInvulnTimer > 0) {
-      vehicle.hazardInvulnTimer = Math.max(0, vehicle.hazardInvulnTimer - stepDt);
-    }
-    if (vehicle.slickCooldownTimer > 0) {
-      vehicle.slickCooldownTimer = Math.max(0, vehicle.slickCooldownTimer - stepDt);
-    }
-    if (vehicle.slipTimer > 0) {
-      vehicle.slipTimer = Math.max(0, vehicle.slipTimer - stepDt);
-    }
-    if (vehicle.hazardToastTimer > 0) {
-      vehicle.hazardToastTimer = Math.max(0, vehicle.hazardToastTimer - stepDt);
-    }
-    if (vehicle.routeToastTimer > 0) {
-      vehicle.routeToastTimer = Math.max(0, vehicle.routeToastTimer - stepDt);
-    }
-    if (vehicle.rejoinToastTimer > 0) {
-      vehicle.rejoinToastTimer = Math.max(0, vehicle.rejoinToastTimer - stepDt);
     }
 
     for (let i = vehicle.sparks.length - 1; i >= 0; i--) {
@@ -527,6 +507,35 @@
       if (vehicle.motionStreaks[i].life <= 0) {
         vehicle.motionStreaks.splice(i, 1);
       }
+    }
+  }
+
+  function updateVehicle(vehicle, track, input, dt) {
+    const stepDt = Math.min(0.05, Math.max(0, dt));
+    if (stepDt === 0) return;
+
+    updateVisualEffects(vehicle, track, stepDt);
+
+    if (vehicle.hazardStunTimer > 0) {
+      vehicle.hazardStunTimer = Math.max(0, vehicle.hazardStunTimer - stepDt);
+    }
+    if (vehicle.hazardInvulnTimer > 0) {
+      vehicle.hazardInvulnTimer = Math.max(0, vehicle.hazardInvulnTimer - stepDt);
+    }
+    if (vehicle.slickCooldownTimer > 0) {
+      vehicle.slickCooldownTimer = Math.max(0, vehicle.slickCooldownTimer - stepDt);
+    }
+    if (vehicle.slipTimer > 0) {
+      vehicle.slipTimer = Math.max(0, vehicle.slipTimer - stepDt);
+    }
+    if (vehicle.hazardToastTimer > 0) {
+      vehicle.hazardToastTimer = Math.max(0, vehicle.hazardToastTimer - stepDt);
+    }
+    if (vehicle.routeToastTimer > 0) {
+      vehicle.routeToastTimer = Math.max(0, vehicle.routeToastTimer - stepDt);
+    }
+    if (vehicle.rejoinToastTimer > 0) {
+      vehicle.rejoinToastTimer = Math.max(0, vehicle.rejoinToastTimer - stepDt);
     }
 
     if (input.flip) {
@@ -687,7 +696,8 @@
     if (proj) {
       const distFromTrack = Math.hypot(nextX - proj.x, nextY - proj.y);
       const enterLimit = track.halfWidth - 1.5;
-      const reenterLimit = track.halfWidth - 4.5;
+      const reenterMargin = diff.key === "EASY" ? 3.0 : 4.5;
+      const reenterLimit = track.halfWidth - reenterMargin;
       const wasOffTrack = vehicle.isOffTrack;
       const tangentSpeed = vx * proj.tx + vy * proj.ty;
 
@@ -892,6 +902,7 @@
   GravTrack.Vehicle = {
     createVehicle,
     updateVehicle,
+    updateVisualEffects,
     triggerGravitySwitch
   };
 })();
