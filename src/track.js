@@ -57,7 +57,7 @@
       label: "TRACK 1",
       name: "NEON CIRCUIT",
       subtitle: "Balanced twin-hairpin circuit with Ridge & Valley split.",
-      parTime: 65,
+      parTime: 54,
       seed: 42077,
       routeNames: { A: "RIDGE", B: "VALLEY" },
       segments: {
@@ -139,7 +139,7 @@
       label: "TRACK 2",
       name: "SKYWAY SWITCHBACK",
       subtitle: "Descending switchbacks into an elevated Skyway & Underpass split.",
-      parTime: 62,
+      parTime: 56,
       seed: 73119,
       routeNames: { A: "SKYWAY", B: "PASS" },
       segments: {

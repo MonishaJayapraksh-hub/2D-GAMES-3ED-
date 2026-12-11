@@ -40,6 +40,7 @@
     currentLevelIndex: 0,
     difficultyKey: "NORMAL",
     campaignScore: 0,
+    levelStartCampaignScore: 0,
     gameState: "START",
     showHelp: false,
     helpPausedFromPlaying: false,
@@ -99,6 +100,7 @@
     const safeIdx = Math.max(0, Math.min(count - 1, levelIndex));
     state.currentLevelIndex = safeIdx;
     state.difficultyKey = difficultyKey || "NORMAL";
+    state.levelStartCampaignScore = state.campaignScore;
     track = GravTrack.Track.createLevel(
       safeIdx,
       LOGICAL_WIDTH,
@@ -132,6 +134,7 @@
     if (GravTrack.Track.resetCircuitState) {
       GravTrack.Track.resetCircuitState(track);
     }
+    state.campaignScore = state.levelStartCampaignScore;
     vehicle = GravTrack.Vehicle.createVehicle(track);
     state.timeRemaining = track.parTime || 65;
     state.runTime = 0;
@@ -203,6 +206,7 @@
       if (audioController) audioController.unlockOnStart();
     } else if (action === "restartCampaign") {
       state.campaignScore = 0;
+      state.levelStartCampaignScore = 0;
       loadLevel(0, "PLAYING");
       if (audioController) audioController.unlockOnStart();
     }
@@ -417,6 +421,8 @@
       if (audioController) {
         audioController.updateEngine(null, "PAUSED");
       }
+    } else {
+      state.lastFrameMs = 0;
     }
   });
 

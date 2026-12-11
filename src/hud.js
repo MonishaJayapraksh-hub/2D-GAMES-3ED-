@@ -228,7 +228,7 @@
       }
 
       const modeKey = `${gameState}:${data.showHelp ? 1 : 0}`;
-      const sig = `${modeKey}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
+      const sig = `${modeKey}:${data.failReason || ""}:${Math.round(data.score || 0)}:${Math.round(data.campaignScore || 0)}:${data.levelIndex || 0}:${data.difficultyKey || "NORMAL"}:${data.hasNextLevel ? 1 : 0}`;
       if (uiState.overlaySignature === sig) return;
       uiState.overlaySignature = sig;
       const modeChanged = uiState.lastOverlayMode !== modeKey;
@@ -273,12 +273,14 @@
         if (Array.isArray(data.levels) && data.levels.length > 1) {
           const levelBar = createEl("div", "overlay-selector");
           for (const lvl of data.levels) {
+            const isSelected = lvl.index === data.levelIndex;
             const pill = createEl(
               "button",
-              `selector-pill${lvl.index === data.levelIndex ? " is-active" : ""}`,
+              `selector-pill${isSelected ? " is-active" : ""}`,
               `${lvl.label}: ${lvl.name}`
             );
             pill.type = "button";
+            pill.setAttribute("aria-pressed", String(isSelected));
             pill.addEventListener("click", () => onAction("selectLevel", lvl.index));
             levelBar.appendChild(pill);
           }
@@ -288,12 +290,14 @@
         if (Array.isArray(data.difficulties) && data.difficulties.length > 0) {
           const diffBar = createEl("div", "overlay-selector");
           for (const d of data.difficulties) {
+            const isSelected = d.key === data.difficultyKey;
             const pill = createEl(
               "button",
-              `selector-pill${d.key === data.difficultyKey ? " is-active" : ""}`,
+              `selector-pill${isSelected ? " is-active" : ""}`,
               `DIFFICULTY: ${d.label}`
             );
             pill.type = "button";
+            pill.setAttribute("aria-pressed", String(isSelected));
             pill.addEventListener("click", () => onAction("selectDifficulty", d.key));
             diffBar.appendChild(pill);
           }

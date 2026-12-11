@@ -162,13 +162,23 @@
       const btn = document.getElementById(elementId);
       if (!btn) return;
 
+      let lastPointerDownAt = 0;
+
       btn.addEventListener("pointerdown", (e) => {
         if (btn.disabled) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         e.preventDefault();
+        lastPointerDownAt = Date.now();
         btn.blur();
         btn.classList.add("is-active");
         onTap();
+      });
+
+      btn.addEventListener("click", (e) => {
+        if (btn.disabled) return;
+        if (e.detail === 0 || Date.now() - lastPointerDownAt > 500) {
+          onTap();
+        }
       });
 
       const unpress = () => btn.classList.remove("is-active");
