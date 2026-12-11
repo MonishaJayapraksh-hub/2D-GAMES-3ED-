@@ -298,7 +298,7 @@
     }
   }
 
-  function drawWindingTrackAndLanes(ctx, track, vehicle = null) {
+  function drawWindingTrackAndLanes(ctx, track, vehicle = null, time = 0) {
     const hw = track.halfWidth;
     const cw = track.casingWidth;
     const { innerOffset, outerOffset, centerOffset } = track.lanes;
@@ -424,9 +424,10 @@
       ctx.stroke();
 
       ctx.save();
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
       ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 12]);
+      ctx.lineDashOffset = -time * 28;
       ctx.beginPath();
       tracePolyline(ctx, samples);
       ctx.stroke();
@@ -434,11 +435,12 @@
 
       for (let i = 10; i < samples.length - 10; i += 14) {
         const s = samples[i];
+        const wave = 0.38 + 0.34 * Math.sin(time * 5.2 - i * 0.45);
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(s.angle);
 
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.56)";
+        ctx.strokeStyle = `rgba(125, 211, 252, ${wave.toFixed(3)})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(-4, -centerOffset - 4);
@@ -446,7 +448,7 @@
         ctx.lineTo(-4, -centerOffset + 4);
         ctx.stroke();
 
-        ctx.strokeStyle = "rgba(94, 234, 212, 0.56)";
+        ctx.strokeStyle = `rgba(94, 234, 212, ${wave.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(-4, centerOffset - 4);
         ctx.lineTo(3, centerOffset);
@@ -980,7 +982,27 @@
     ctx.restore();
   }
 
-  function drawWheelPod(ctx, x, y, steerAngle) {
+  function drawMotionStreaks(ctx, vehicle) {
+    const streaks = vehicle.motionStreaks;
+    if (!streaks || streaks.length === 0) return;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < streaks.length; i++) {
+      const st = streaks[i];
+      const alpha = Math.max(0, st.life / st.maxLife) * 0.52;
+      const rgb = st.gravity === "UP" ? "56, 189, 248" : "45, 212, 191";
+      ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(st.x, st.y);
+      ctx.lineTo(st.x + st.dx, st.y + st.dy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawWheelPod(ctx, x, y, steerAngle, wheelPhase = 0) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(steerAngle);
@@ -989,6 +1011,13 @@
     ctx.lineWidth = 1;
     drawRoundedRectPath(ctx, -3.5, -1.8, 7, 3.6, 1.2);
     ctx.fill();
+    ctx.stroke();
+
+    const treadX = (((wheelPhase % 4) + 4) % 4) - 2;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
+    ctx.beginPath();
+    ctx.moveTo(treadX, -1.2);
+    ctx.lineTo(treadX, 1.2);
     ctx.stroke();
     ctx.restore();
   }
@@ -1134,6 +1163,7 @@
 
   function drawVehicle(ctx, vehicle, time) {
     drawCornerMarks(ctx, vehicle);
+    drawMotionStreaks(ctx, vehicle);
     drawFlipTrail(ctx, vehicle);
     drawBoundaryFeedback(ctx, vehicle, time);
 
@@ -1146,13 +1176,14 @@
           : "#2dd4bf";
     const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
     const switchArc = vehicle.isSwitching ? Math.sin(Math.PI * vehicle.switchProgress) : 0;
+    const bobOffset = Math.sin((vehicle.wheelPhase || 0) * 0.65) * 0.45 * speedRatio;
     const hopScale = 1 + 0.24 * switchArc;
     const leanShift = (vehicle.cornerLean || 0) * 1.8;
     const invulnBlink =
       vehicle.hazardInvulnTimer > 0 && Math.floor(vehicle.hazardInvulnTimer * 18) % 2 === 1;
 
     ctx.save();
-    ctx.translate(vehicle.x, vehicle.y);
+    ctx.translate(vehicle.x, vehicle.y + bobOffset);
     ctx.rotate(vehicle.angle + (vehicle.cornerLean || 0) * 0.08);
     ctx.scale(hopScale, hopScale);
     if (invulnBlink) {
@@ -1236,10 +1267,11 @@
 
     // Four wheels / magnetic pods (front pair steers visually)
     const steerVis = vehicle.steerInput * 0.36;
-    drawWheelPod(ctx, 7.5, -7.2, steerVis);
-    drawWheelPod(ctx, 7.5, 7.2, steerVis);
-    drawWheelPod(ctx, -8, -7.4, 0);
-    drawWheelPod(ctx, -8, 7.4, 0);
+    const wheelPhase = vehicle.wheelPhase || 0;
+    drawWheelPod(ctx, 7.5, -7.2, steerVis, wheelPhase);
+    drawWheelPod(ctx, 7.5, 7.2, steerVis, wheelPhase);
+    drawWheelPod(ctx, -8, -7.4, 0, wheelPhase);
+    drawWheelPod(ctx, -8, 7.4, 0, wheelPhase);
 
     // Sculpted aerodynamic vehicle body
     const bodyGrad = ctx.createLinearGradient(-14, -8, 14, 8);
@@ -1324,7 +1356,7 @@
     drawBackdrop(ctx, track, time);
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
-    drawWindingTrackAndLanes(ctx, track, vehicle);
+    drawWindingTrackAndLanes(ctx, track, vehicle, time);
     drawSplitAndRejoinMarkers(ctx, track, vehicle, time);
     drawConnectionPoints(ctx, track, time);
     drawHazards(ctx, track, time);

@@ -78,6 +78,9 @@
       lastBoundaryPos: null,
       nearestTrackPos: { x: startSample.x, y: startSample.y },
       sparks: [],
+      motionStreaks: [],
+      motionStreakTimer: 0,
+      wheelPhase: 0,
       cornerMarks: [],
       cornerMarkTimer: 0,
       cornerLoad: 0,
@@ -220,6 +223,28 @@
 
     if (vehicle.cornerMarks.length > 42) {
       vehicle.cornerMarks.shift();
+    }
+  }
+
+  function emitMotionStreak(vehicle) {
+    const cos = Math.cos(vehicle.angle);
+    const sin = Math.sin(vehicle.angle);
+    const tailX = vehicle.x - cos * 14;
+    const tailY = vehicle.y - sin * 14;
+    const flank = (vehicle.motionStreaks.length % 2 === 0 ? 1 : -1) * 6.5;
+
+    vehicle.motionStreaks.push({
+      x: tailX - sin * flank,
+      y: tailY + cos * flank,
+      dx: -cos * 14,
+      dy: -sin * 14,
+      life: 0.24,
+      maxLife: 0.24,
+      gravity: vehicle.gravity
+    });
+
+    if (vehicle.motionStreaks.length > 16) {
+      vehicle.motionStreaks.shift();
     }
   }
 
@@ -446,6 +471,13 @@
       vehicle.flipTrail[i].alpha -= stepDt * 3.4;
       if (vehicle.flipTrail[i].alpha <= 0) {
         vehicle.flipTrail.splice(i, 1);
+      }
+    }
+
+    for (let i = vehicle.motionStreaks.length - 1; i >= 0; i--) {
+      vehicle.motionStreaks[i].life -= stepDt;
+      if (vehicle.motionStreaks[i].life <= 0) {
+        vehicle.motionStreaks.splice(i, 1);
       }
     }
 
@@ -779,6 +811,18 @@
     vehicle.y = nextY;
     detectHazardCollisions(vehicle, track);
     vehicle.exhaustPulse += stepDt * (8 + absSpeed * 0.08);
+    vehicle.wheelPhase += vehicle.speed * stepDt * 0.22;
+
+    if (!vehicle.isOffTrack && (absSpeed > 135 || (vehicle.cornerState === "APEX" && absSpeed > 85))) {
+      vehicle.motionStreakTimer += stepDt;
+      const interval = absSpeed > 200 ? 0.032 : 0.055;
+      if (vehicle.motionStreakTimer >= interval) {
+        vehicle.motionStreakTimer = 0;
+        emitMotionStreak(vehicle);
+      }
+    } else {
+      vehicle.motionStreakTimer = 0;
+    }
   }
 
   GravTrack.Vehicle = {
