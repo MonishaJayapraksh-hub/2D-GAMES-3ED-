@@ -692,6 +692,99 @@
     }
   }
 
+  function drawHazards(ctx, track, time) {
+    const hazards = track.hazards;
+    if (!hazards || hazards.length === 0) return;
+
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      const pulse = 0.68 + 0.32 * Math.sin(time * 4.5 + h.phase);
+      const flash = h.hitFlash || 0;
+
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.angle);
+
+      if (h.type === "barrier") {
+        // Outer warning glow
+        ctx.fillStyle = `rgba(251, 113, 133, ${(0.22 + flash * 0.35).toFixed(3)})`;
+        drawRoundedRectPath(
+          ctx,
+          -h.halfLength - 3,
+          -h.halfWidth - 2,
+          (h.halfLength + 3) * 2,
+          (h.halfWidth + 2) * 2,
+          5
+        );
+        ctx.fill();
+
+        // Barrier body frame
+        ctx.fillStyle = "#2b0f1b";
+        ctx.strokeStyle = flash > 0.1 ? "#ffffff" : "#fb7185";
+        ctx.lineWidth = 1.6;
+        drawRoundedRectPath(ctx, -h.halfLength, -h.halfWidth, h.halfLength * 2, h.halfWidth * 2, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Diagonal amber caution stripes
+        ctx.fillStyle = `rgba(245, 158, 11, ${(0.78 * pulse).toFixed(3)})`;
+        for (let sy = -h.halfWidth + 3; sy < h.halfWidth - 4; sy += 7) {
+          ctx.fillRect(-h.halfLength + 2.5, sy, h.halfLength * 2 - 5, 3);
+        }
+
+        // Laser core bar
+        ctx.strokeStyle = `rgba(254, 205, 211, ${(0.65 + 0.35 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -h.halfWidth + 2);
+        ctx.lineTo(0, h.halfWidth - 2);
+        ctx.stroke();
+
+        // Endcap emitter nodes
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.arc(0, -h.halfWidth, 3, 0, Math.PI * 2);
+        ctx.arc(0, h.halfWidth, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Slippery cryo-gel / oil patch
+        ctx.fillStyle = `rgba(168, 85, 247, ${(0.28 + flash * 0.25).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, h.halfLength + 2, h.halfWidth + 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const slickGrad = ctx.createLinearGradient(-h.halfLength, -h.halfWidth, h.halfLength, h.halfWidth);
+        slickGrad.addColorStop(0, "rgba(126, 34, 206, 0.85)");
+        slickGrad.addColorStop(0.55, "rgba(192, 132, 252, 0.72)");
+        slickGrad.addColorStop(1, "rgba(56, 189, 248, 0.68)");
+
+        ctx.fillStyle = slickGrad;
+        ctx.strokeStyle = flash > 0.1 ? "#ffffff" : "rgba(216, 180, 254, 0.72)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(-4, -1.5, h.halfLength * 0.75, h.halfWidth * 0.82, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(6, 1.5, h.halfLength * 0.62, h.halfWidth * 0.72, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Shimmering wavy slip lines
+        ctx.strokeStyle = `rgba(243, 232, 255, ${(0.45 + 0.35 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -2);
+        ctx.quadraticCurveTo(-3, -6, 3, -1);
+        ctx.quadraticCurveTo(9, 4, 14, -1);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
   function drawLaneMarkerBadge(ctx, pos, anchorX, anchorY, text, arrowDir, color) {
     ctx.save();
 
@@ -999,11 +1092,13 @@
       for (let i = 0; i < vehicle.sparks.length; i++) {
         const sp = vehicle.sparks[i];
         const alpha = Math.max(0, sp.life / sp.maxLife);
-        ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(3)})`;
+        ctx.fillStyle = sp.color || "#fbbf24";
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 2.2, 0, Math.PI * 2);
+        ctx.arc(sp.x, sp.y, 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
 
     if (vehicle.isOffTrack && vehicle.nearestTrackPos) {
@@ -1044,18 +1139,25 @@
 
     const polarityAccent = vehicle.isOffTrack
       ? "#fb7185"
-      : vehicle.gravity === "UP"
-        ? "#38bdf8"
-        : "#2dd4bf";
+      : vehicle.slipTimer > 0
+        ? "#c084fc"
+        : vehicle.gravity === "UP"
+          ? "#38bdf8"
+          : "#2dd4bf";
     const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
     const switchArc = vehicle.isSwitching ? Math.sin(Math.PI * vehicle.switchProgress) : 0;
     const hopScale = 1 + 0.24 * switchArc;
     const leanShift = (vehicle.cornerLean || 0) * 1.8;
+    const invulnBlink =
+      vehicle.hazardInvulnTimer > 0 && Math.floor(vehicle.hazardInvulnTimer * 18) % 2 === 1;
 
     ctx.save();
     ctx.translate(vehicle.x, vehicle.y);
     ctx.rotate(vehicle.angle + (vehicle.cornerLean || 0) * 0.08);
     ctx.scale(hopScale, hopScale);
+    if (invulnBlink) {
+      ctx.globalAlpha = 0.65;
+    }
 
     // Cornering grip / drift energy arc around chassis during turns
     if (!vehicle.isOffTrack && (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT")) {
@@ -1224,10 +1326,11 @@
     drawSupportPylons(ctx, track, time);
     drawWindingTrackAndLanes(ctx, track, vehicle);
     drawSplitAndRejoinMarkers(ctx, track, vehicle, time);
+    drawConnectionPoints(ctx, track, time);
+    drawHazards(ctx, track, time);
     if (vehicle) {
       drawUpcomingCornerApexHint(ctx, track, vehicle, time);
     }
-    drawConnectionPoints(ctx, track, time);
     drawLaneMarkers(ctx, track);
     drawCornerBeacons(ctx, track, time);
     drawGate(ctx, track.startGate, track.halfWidth, "START", "#38bdf8", time);

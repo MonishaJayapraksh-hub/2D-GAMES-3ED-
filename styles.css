@@ -141,6 +141,14 @@ body {
   color: var(--accent-teal);
 }
 
+.hud-value[data-integrity="warn"] {
+  color: var(--accent-amber);
+}
+
+.hud-value[data-integrity="danger"] {
+  color: var(--accent-rose);
+}
+
 .hud-item.is-split-hint {
   border-color: rgba(56, 189, 248, 0.55);
 }
@@ -303,6 +311,13 @@ body {
   border-color: var(--accent-cyan);
   color: #e0f2fe;
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.32);
+}
+
+.hud-toast.is-hazard-slick {
+  background: rgba(59, 7, 100, 0.92);
+  border-color: #c084fc;
+  color: #f3e8ff;
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.38);
 }
 
 .overlay {

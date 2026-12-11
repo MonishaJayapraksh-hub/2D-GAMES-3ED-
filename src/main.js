@@ -21,6 +21,8 @@
   const hudGravityItem = hudGravity ? hudGravity.closest(".hud-item") : null;
   const hudRoute = document.getElementById("hudRoute");
   const hudRouteItem = hudRoute ? hudRoute.closest(".hud-item") : null;
+  const hudIntegrity = document.getElementById("hudIntegrity");
+  const hudIntegrityItem = hudIntegrity ? hudIntegrity.closest(".hud-item") : null;
   const hudProgress = document.getElementById("hudProgress");
   const hudProgressFill = document.getElementById("hudProgressFill");
   const hudToast = document.getElementById("hudToast");
@@ -85,7 +87,8 @@
       "is-recovery",
       "is-corner-apex",
       "is-corner-drift",
-      "is-route-choice"
+      "is-route-choice",
+      "is-hazard-slick"
     );
   }
 
@@ -153,6 +156,21 @@
     stageWrap.classList.toggle("is-off-track", vehicle.isOffTrack);
     syncRouteHud();
 
+    if (hudIntegrity) {
+      const hull = Math.round(vehicle.integrity);
+      hudIntegrity.textContent = `${hull}%`;
+      if (hull <= 30) {
+        hudIntegrity.setAttribute("data-integrity", "danger");
+      } else if (hull <= 65) {
+        hudIntegrity.setAttribute("data-integrity", "warn");
+      } else {
+        hudIntegrity.removeAttribute("data-integrity");
+      }
+      if (hudIntegrityItem) {
+        hudIntegrityItem.classList.toggle("is-warning", vehicle.hazardToastTimer > 0.9);
+      }
+    }
+
     if (vehicle.isOffTrack) {
       state.recoveryToastTimer = 0;
       if (hudToast) {
@@ -173,6 +191,17 @@
             hudToast.classList.add("is-recovery");
           } else {
             hudToast.textContent = "";
+          }
+        }
+      } else if (vehicle.hazardToastTimer > 0) {
+        if (hudToast) {
+          clearToastClasses();
+          if (vehicle.lastHazardType === "barrier") {
+            hudToast.textContent = "BARRIER HIT! FLIP GRAVITY (SPACE) TO DODGE";
+            hudToast.classList.add("is-warning");
+          } else {
+            hudToast.textContent = "SLIPPERY PATCH! TRACTION REDUCED";
+            hudToast.classList.add("is-hazard-slick");
           }
         }
       } else if (vehicle.routeToastTimer > 0) {

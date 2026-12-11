@@ -62,6 +62,25 @@
     mainEnd: [0.22, 0.52, 0.8]
   };
 
+  const SEGMENT_HAZARD_SPECS = {
+    mainStart: [
+      { frac: 0.28, lane: "LOWER", type: "barrier" },
+      { frac: 0.6, lane: "UPPER", type: "slick" }
+    ],
+    routeA: [
+      { frac: 0.3, lane: "UPPER", type: "barrier" },
+      { frac: 0.72, lane: "LOWER", type: "slick" }
+    ],
+    routeB: [
+      { frac: 0.28, lane: "LOWER", type: "slick" },
+      { frac: 0.72, lane: "UPPER", type: "barrier" }
+    ],
+    mainEnd: [
+      { frac: 0.36, lane: "LOWER", type: "barrier" },
+      { frac: 0.66, lane: "UPPER", type: "slick" }
+    ]
+  };
+
   function createSeededRandom(seed) {
     let s = seed >>> 0;
     return () => {
@@ -320,6 +339,48 @@
     return connectionPoints;
   }
 
+  function buildHazards(segments) {
+    const hazards = [];
+    let counter = 0;
+
+    for (const segId of SEGMENT_ORDER) {
+      const seg = segments[segId];
+      const specs = SEGMENT_HAZARD_SPECS[segId] || [];
+      for (const spec of specs) {
+        counter += 1;
+        const sampleIndex = findSampleIndexByFraction(seg.samples, spec.frac);
+        const sp = seg.samples[sampleIndex];
+        const laneDir = spec.lane === "UPPER" ? 1 : -1;
+        const anchor = spec.lane === "UPPER" ? sp.upperCenter : sp.lowerCenter;
+        const isBarrier = spec.type === "barrier";
+
+        hazards.push({
+          id: `hazard-${counter}`,
+          type: spec.type,
+          segmentId: segId,
+          lane: spec.lane,
+          laneDir,
+          sampleIndex,
+          s: sp.s,
+          t: sp.t,
+          x: anchor.x,
+          y: anchor.y,
+          tx: sp.tx,
+          ty: sp.ty,
+          nx: sp.nx,
+          ny: sp.ny,
+          angle: sp.angle,
+          halfLength: isBarrier ? 9 : 21,
+          halfWidth: isBarrier ? 12.5 : 11.5,
+          phase: counter * 0.9,
+          hitFlash: 0
+        });
+      }
+    }
+
+    return hazards;
+  }
+
   function buildLaneMarkers(segments) {
     const markerSpecs = [
       { segId: "mainStart", frac: 0.1 },
@@ -549,6 +610,7 @@
     markJunctionHiddenRails(segments);
 
     const connectionPoints = buildConnectionPoints(segments);
+    const hazards = buildHazards(segments);
     const laneMarkers = buildLaneMarkers(segments);
     const scenery = buildScenery(segments, width, height);
 
@@ -578,6 +640,7 @@
         mainEnd: { label: "MAIN", color: "#2dd4bf" }
       },
       connectionPoints,
+      hazards,
       laneMarkers,
       startGate: segments.mainStart.samples[4],
       finishGate: segments.mainEnd.samples[segments.mainEnd.samples.length - 5],

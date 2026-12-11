@@ -62,6 +62,15 @@
       offTrackTime: 0,
       collisions: 0,
       boundaryCollisions: 0,
+      hazardCollisions: 0,
+      integrity: 100,
+      hazardStunTimer: 0,
+      hazardInvulnTimer: 0,
+      slickCooldownTimer: 0,
+      slipTimer: 0,
+      hazardToastTimer: 0,
+      lastHazardType: null,
+      lastHazardHitPos: null,
       boundaryFlashTimer: 0,
       lastBoundaryPos: null,
       nearestTrackPos: { x: startSample.x, y: startSample.y },
@@ -101,7 +110,7 @@
     };
   }
 
-  function spawnBoundarySparks(vehicle, x, y, nx, ny) {
+  function spawnBoundarySparks(vehicle, x, y, nx, ny, color = "#fbbf24") {
     for (let i = 0; i < 8; i++) {
       const spread = (i / 7 - 0.5) * 1.9;
       const baseAngle = Math.atan2(ny, nx) + spread;
@@ -112,11 +121,76 @@
         vx: Math.cos(baseAngle) * speed,
         vy: Math.sin(baseAngle) * speed,
         life: 0.34 + (i % 3) * 0.08,
-        maxLife: 0.45
+        maxLife: 0.45,
+        color
       });
     }
-    if (vehicle.sparks.length > 24) {
-      vehicle.sparks.splice(0, vehicle.sparks.length - 24);
+    if (vehicle.sparks.length > 28) {
+      vehicle.sparks.splice(0, vehicle.sparks.length - 28);
+    }
+  }
+
+  function detectHazardCollisions(vehicle, track) {
+    if (!track.hazards || vehicle.isOffTrack) return;
+
+    for (let i = 0; i < track.hazards.length; i++) {
+      const h = track.hazards[i];
+      if (h.segmentId !== vehicle.activeSegmentId) continue;
+
+      const dx = vehicle.x - h.x;
+      const dy = vehicle.y - h.y;
+      const localAlong = dx * h.tx + dy * h.ty;
+      const localAcross = dx * h.nx + dy * h.ny;
+
+      if (h.type === "barrier") {
+        if (vehicle.hazardInvulnTimer > 0) continue;
+        const alongLimit = h.halfLength + vehicle.radius - 1;
+        const acrossLimit = h.halfWidth + vehicle.radius - 2;
+
+        if (Math.abs(localAlong) <= alongLimit && Math.abs(localAcross) <= acrossLimit) {
+          vehicle.collisions += 1;
+          vehicle.hazardCollisions += 1;
+          vehicle.integrity = Math.max(0, vehicle.integrity - 15);
+          vehicle.hazardStunTimer = 0.28;
+          vehicle.hazardInvulnTimer = 0.9;
+          vehicle.hazardToastTimer = 1.7;
+          vehicle.lastHazardType = "barrier";
+          vehicle.lastHazardHitPos = { x: vehicle.x, y: vehicle.y };
+          h.hitFlash = 1;
+
+          const pushSign = localAlong <= 0 ? -1 : 1;
+          const safeAlong = pushSign * (alongLimit + 2.5);
+          const clampedAcross = clamp(localAcross, -h.halfWidth, h.halfWidth);
+          vehicle.x = h.x + h.tx * safeAlong + h.nx * clampedAcross;
+          vehicle.y = h.y + h.ty * safeAlong + h.ny * clampedAcross;
+          vehicle.speed = pushSign < 0 ? -24 : 24;
+
+          spawnBoundarySparks(vehicle, vehicle.x, vehicle.y, h.tx * pushSign, h.ty * pushSign, "#fb7185");
+          break;
+        }
+      } else if (h.type === "slick") {
+        if (vehicle.slickCooldownTimer > 0) continue;
+        const alongLimit = h.halfLength + vehicle.radius - 2;
+        const acrossLimit = h.halfWidth + vehicle.radius - 2;
+
+        if (Math.abs(localAlong) <= alongLimit && Math.abs(localAcross) <= acrossLimit) {
+          vehicle.collisions += 1;
+          vehicle.hazardCollisions += 1;
+          vehicle.integrity = Math.max(0, vehicle.integrity - 5);
+          vehicle.speed *= 0.46;
+          vehicle.slipTimer = 0.8;
+          vehicle.slickCooldownTimer = 1.2;
+          vehicle.hazardToastTimer = 1.6;
+          vehicle.lastHazardType = "slick";
+          vehicle.lastHazardHitPos = { x: vehicle.x, y: vehicle.y };
+          h.hitFlash = 1;
+
+          const wobbleSign = localAcross >= 0 ? -1 : 1;
+          vehicle.angle = wrapAngle(vehicle.angle + wobbleSign * 0.22);
+          spawnBoundarySparks(vehicle, vehicle.x, vehicle.y, -h.tx, -h.ty, "#a855f7");
+          break;
+        }
+      }
     }
   }
 
@@ -305,8 +379,32 @@
       }
     }
 
+    if (track.hazards) {
+      for (let i = 0; i < track.hazards.length; i++) {
+        const h = track.hazards[i];
+        if (h.hitFlash > 0) {
+          h.hitFlash = Math.max(0, h.hitFlash - stepDt * 2.2);
+        }
+      }
+    }
+
     if (vehicle.boundaryFlashTimer > 0) {
       vehicle.boundaryFlashTimer = Math.max(0, vehicle.boundaryFlashTimer - stepDt);
+    }
+    if (vehicle.hazardStunTimer > 0) {
+      vehicle.hazardStunTimer = Math.max(0, vehicle.hazardStunTimer - stepDt);
+    }
+    if (vehicle.hazardInvulnTimer > 0) {
+      vehicle.hazardInvulnTimer = Math.max(0, vehicle.hazardInvulnTimer - stepDt);
+    }
+    if (vehicle.slickCooldownTimer > 0) {
+      vehicle.slickCooldownTimer = Math.max(0, vehicle.slickCooldownTimer - stepDt);
+    }
+    if (vehicle.slipTimer > 0) {
+      vehicle.slipTimer = Math.max(0, vehicle.slipTimer - stepDt);
+    }
+    if (vehicle.hazardToastTimer > 0) {
+      vehicle.hazardToastTimer = Math.max(0, vehicle.hazardToastTimer - stepDt);
     }
     if (vehicle.routeToastTimer > 0) {
       vehicle.routeToastTimer = Math.max(0, vehicle.routeToastTimer - stepDt);
@@ -345,7 +443,7 @@
       triggerGravitySwitch(vehicle, track);
     }
 
-    const accel = Boolean(input.accelerate);
+    const accel = Boolean(input.accelerate) && vehicle.hazardStunTimer <= 0;
     const brake = Boolean(input.brake);
     const steerDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
@@ -354,9 +452,10 @@
     vehicle.steerInput += (steerDir - vehicle.steerInput) * Math.min(1, stepDt * 14);
 
     // Longitudinal speed update
-    const maxFwd = vehicle.isOffTrack
+    const slipSpeedFactor = vehicle.slipTimer > 0 ? 0.72 : 1;
+    const maxFwd = (vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxForward
-      : VEHICLE_CONFIG.maxForwardSpeed;
+      : VEHICLE_CONFIG.maxForwardSpeed) * slipSpeedFactor;
     const maxRev = vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxReverse
       : VEHICLE_CONFIG.maxReverseSpeed;
@@ -610,6 +709,9 @@
           if (vehicle.isNearSplit && steerDir !== 0) {
             magnetRate *= 0.35;
           }
+          if (vehicle.slipTimer > 0) {
+            magnetRate *= 0.35;
+          }
 
           const pulledLat =
             effectiveLateral + (targetLat - effectiveLateral) * Math.min(1, stepDt * magnetRate);
@@ -656,6 +758,7 @@
 
     vehicle.x = nextX;
     vehicle.y = nextY;
+    detectHazardCollisions(vehicle, track);
     vehicle.exhaustPulse += stepDt * (8 + absSpeed * 0.08);
   }
 
