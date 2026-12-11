@@ -98,7 +98,7 @@
       }
     }
 
-    function updateToastFeedback(vehicle, dt, gameState) {
+    function updateToastFeedback(vehicle, dt, gameState, routeMeta) {
       if (gameState !== "PLAYING") {
         if (hudToast && hudToast.textContent !== "") {
           setToast("", null);
@@ -136,10 +136,12 @@
       }
 
       if (vehicle.routeToastTimer > 0) {
+        const nameA = (routeMeta && routeMeta.routeA && routeMeta.routeA.name) || "RIDGE";
+        const nameB = (routeMeta && routeMeta.routeB && routeMeta.routeB.name) || "VALLEY";
         setToast(
           vehicle.chosenRoute === "ROUTE A"
-            ? "ROUTE A SELECTED: RIDGE"
-            : "ROUTE B SELECTED: VALLEY",
+            ? `ROUTE A SELECTED: ${nameA}`
+            : `ROUTE B SELECTED: ${nameB}`,
           "is-route-choice"
         );
         return;
@@ -186,7 +188,7 @@
         return;
       }
 
-      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelLabel || ""}`;
+      const sig = `${gameState}:${data.failReason || ""}:${Math.round(data.score || 0)}:${data.levelIndex || 0}:${data.hasNextLevel ? 1 : 0}`;
       if (uiState.overlaySignature === sig) return;
       uiState.overlaySignature = sig;
 
@@ -201,9 +203,25 @@
           createEl(
             "p",
             "overlay-subtitle",
-            "Race to the finish gate before hull integrity or time runs out. Switch gravity to dodge hazards and grip tight corners."
+            data.levelSubtitle ||
+              "Race to the finish gate before hull integrity or time runs out."
           )
         );
+
+        if (Array.isArray(data.levels) && data.levels.length > 1) {
+          const levelBar = createEl("div", "overlay-selector");
+          for (const lvl of data.levels) {
+            const pill = createEl(
+              "button",
+              `selector-pill${lvl.index === data.levelIndex ? " is-active" : ""}`,
+              `${lvl.label}: ${lvl.name}`
+            );
+            pill.type = "button";
+            pill.addEventListener("click", () => onAction("selectLevel", lvl.index));
+            levelBar.appendChild(pill);
+          }
+          card.appendChild(levelBar);
+        }
 
         const instructions = createEl("div", "overlay-instructions");
         const lines = [
@@ -218,13 +236,13 @@
         card.appendChild(instructions);
 
         const actions = createEl("div", "overlay-actions");
-        const startBtn = createEl("button", "overlay-btn", "START RACE");
+        const startBtn = createEl("button", "overlay-btn", `START ${data.levelLabel || "RACE"}`);
         startBtn.type = "button";
         startBtn.addEventListener("click", () => onAction("start"));
         actions.appendChild(startBtn);
         card.appendChild(actions);
       } else if (gameState === "PAUSED") {
-        card.appendChild(createEl("span", "overlay-badge", "RACE PAUSED"));
+        card.appendChild(createEl("span", "overlay-badge", `${data.levelLabel || "TRACK"} • PAUSED`));
         card.appendChild(createEl("h2", "overlay-title", "PAUSED"));
         card.appendChild(
           createEl(
@@ -260,21 +278,32 @@
         actions.appendChild(restartBtn);
         card.appendChild(actions);
       } else if (gameState === "FINISH") {
-        card.appendChild(createEl("span", "overlay-badge", "TRACK COMPLETE"));
-        card.appendChild(createEl("h2", "overlay-title", "FINISH GATE CROSSED"));
+        const hasNext = Boolean(data.hasNextLevel);
+        card.appendChild(
+          createEl("span", "overlay-badge", hasNext ? "TRACK COMPLETE" : "ALL TRACKS COMPLETE")
+        );
+        card.appendChild(
+          createEl(
+            "h2",
+            "overlay-title",
+            hasNext ? `${data.levelLabel || "TRACK"} CLEARED!` : "CIRCUIT CHAMPION!"
+          )
+        );
         card.appendChild(
           createEl(
             "p",
             "overlay-subtitle",
-            "Clean run! Time and remaining hull bonuses were added to your final score."
+            hasNext
+              ? "Time and hull bonuses awarded. Continue to the next track layout!"
+              : "You conquered every gravity track! View your campaign total or race again."
           )
         );
 
         const stats = createEl("div", "overlay-stats");
         const statPairs = [
-          ["FINAL SCORE", String(Math.round(data.score || 0))],
-          ["RUN TIME", `${(data.runTime || 0).toFixed(1)}s`],
-          ["ROUTE TAKEN", data.routeTaken || "MAIN"],
+          ["TRACK SCORE", String(Math.round(data.score || 0))],
+          ["TOTAL SCORE", String(Math.round(data.campaignScore || data.score || 0))],
+          ["RUN TIME / ROUTE", `${(data.runTime || 0).toFixed(1)}s • ${data.routeTaken || "MAIN"}`],
           ["HULL / HITS", `${Math.round(data.hull || 0)}% / ${data.collisions || 0}`]
         ];
         for (const [label, value] of statPairs) {
@@ -286,13 +315,24 @@
         card.appendChild(stats);
 
         const actions = createEl("div", "overlay-actions");
-        const againBtn = createEl("button", "overlay-btn", "RACE AGAIN");
+        if (hasNext) {
+          const nextBtn = createEl("button", "overlay-btn", "NEXT TRACK");
+          nextBtn.type = "button";
+          nextBtn.addEventListener("click", () => onAction("nextLevel"));
+          actions.appendChild(nextBtn);
+        } else {
+          const resetCampaignBtn = createEl("button", "overlay-btn", "PLAY FROM TRACK 1");
+          resetCampaignBtn.type = "button";
+          resetCampaignBtn.addEventListener("click", () => onAction("restartCampaign"));
+          actions.appendChild(resetCampaignBtn);
+        }
+        const againBtn = createEl("button", "overlay-btn is-secondary", "REPLAY TRACK");
         againBtn.type = "button";
         againBtn.addEventListener("click", () => onAction("restart"));
         actions.appendChild(againBtn);
         card.appendChild(actions);
       } else if (gameState === "FAILED") {
-        card.appendChild(createEl("span", "overlay-badge", "RUN FAILED"));
+        card.appendChild(createEl("span", "overlay-badge", `${data.levelLabel || "TRACK"} • FAILED`));
         card.appendChild(
           createEl("h2", "overlay-title", data.failReason || "VEHICLE DISABLED")
         );
@@ -445,7 +485,7 @@
         btnSound.setAttribute("aria-pressed", String(!muted));
       }
 
-      updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING");
+      updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING", meta.routeMeta);
       uiState.wasOffTrack = vehicle.isOffTrack;
     }
 

@@ -526,6 +526,41 @@ body {
   border-color: var(--border-subtle);
 }
 
+.overlay-selector {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.selector-pill {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: rgba(20, 32, 56, 0.88);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 6px 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.selector-pill:hover {
+  border-color: var(--accent-cyan);
+  color: var(--text-primary);
+}
+
+.selector-pill.is-active {
+  background: rgba(14, 116, 144, 0.42);
+  border-color: var(--accent-teal);
+  color: #f0fdfa;
+}
+
 /* Bottom controls bar */
 .controls-bar {
   display: flex;

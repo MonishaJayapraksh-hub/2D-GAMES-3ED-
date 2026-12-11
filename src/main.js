@@ -17,8 +17,9 @@
   }
 
   const GravTrack = (window.GravTrack = window.GravTrack || {});
-  const track = GravTrack.Track
-    ? GravTrack.Track.createCircuit(LOGICAL_WIDTH, LOGICAL_HEIGHT)
+  const levels = GravTrack.Track && GravTrack.Track.getLevels ? GravTrack.Track.getLevels() : [];
+  let track = GravTrack.Track
+    ? GravTrack.Track.createLevel(0, LOGICAL_WIDTH, LOGICAL_HEIGHT)
     : null;
   const inputController = GravTrack.Input ? GravTrack.Input.createInputController() : null;
   const hudController = GravTrack.HUD ? GravTrack.HUD.createHudController() : null;
@@ -34,6 +35,8 @@
     elapsedTime: 0,
     lastFrameMs: 0,
     rafId: 0,
+    currentLevelIndex: 0,
+    campaignScore: 0,
     gameState: "START",
     timeRemaining: track ? track.parTime : 65,
     runTime: 0,
@@ -75,6 +78,32 @@
     renderFrame();
   }
 
+  function loadLevel(levelIndex, nextState = "START") {
+    if (!GravTrack.Track || !GravTrack.Vehicle) return;
+    const count = Math.max(1, levels.length);
+    const safeIdx = Math.max(0, Math.min(count - 1, levelIndex));
+    state.currentLevelIndex = safeIdx;
+    track = GravTrack.Track.createLevel(safeIdx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    vehicle = GravTrack.Vehicle.createVehicle(track);
+
+    state.timeRemaining = track.parTime || 65;
+    state.runTime = 0;
+    state.failReason = "";
+    state.lastSwitchCount = 0;
+    state.lastBoundaryCount = 0;
+    state.lastHazardCount = 0;
+    state.lastChosenRoute = null;
+    state.gameState = nextState;
+
+    if (inputController) {
+      inputController.clear();
+    }
+    if (hudController) {
+      hudController.reset();
+    }
+    syncUiState(0);
+  }
+
   function startOrRestartRace() {
     if (!track || !GravTrack.Vehicle) return;
     if (GravTrack.Track.resetCircuitState) {
@@ -114,26 +143,47 @@
     }
   }
 
-  function handleOverlayAction(action) {
+  function handleOverlayAction(action, payload) {
     if (action === "start" || action === "restart") {
       startOrRestartRace();
     } else if (action === "resume") {
       togglePause();
+    } else if (action === "selectLevel") {
+      loadLevel(payload, "START");
+    } else if (action === "nextLevel") {
+      const nextIdx = Math.min(levels.length - 1, state.currentLevelIndex + 1);
+      loadLevel(nextIdx, "PLAYING");
+      if (audioController) audioController.unlockOnStart();
+    } else if (action === "restartCampaign") {
+      state.campaignScore = 0;
+      loadLevel(0, "PLAYING");
+      if (audioController) audioController.unlockOnStart();
     }
   }
 
   function syncUiState(dt = 0) {
-    if (!vehicle || !hudController) return;
+    if (!vehicle || !hudController || !track) return;
+    const hasNextLevel = state.currentLevelIndex < levels.length - 1;
+    const levelLabel = track.label || `TRACK ${state.currentLevelIndex + 1}`;
+
     hudController.update(vehicle, dt, {
-      levelLabel: "TRACK 1",
+      levelLabel: `${levelLabel}: ${track.name}`,
       timeRemaining: state.timeRemaining,
       gameState: state.gameState,
-      isMuted: audioController ? audioController.isMuted() : true
+      isMuted: audioController ? audioController.isMuted() : true,
+      routeMeta: track.routeMeta
     });
+
     hudController.renderOverlay(
       state.gameState,
       {
-        levelLabel: "TRACK 1",
+        levelIndex: state.currentLevelIndex,
+        levelLabel,
+        levelName: track.name,
+        levelSubtitle: track.subtitle,
+        levels,
+        hasNextLevel,
+        campaignScore: state.campaignScore,
         score: vehicle.score,
         runTime: state.runTime,
         timeRemaining: state.timeRemaining,
@@ -204,6 +254,7 @@
       const hullBonus = Math.round(vehicle.integrity * 5);
       vehicle.score += timeBonus + hullBonus;
       vehicle.progress = 1;
+      state.campaignScore += Math.round(vehicle.score);
       state.gameState = "FINISH";
       if (audioController) audioController.playFinish();
       if (inputController) inputController.clear();
@@ -259,7 +310,17 @@
         } else if (inputState.restart) {
           startOrRestartRace();
         }
-      } else if (state.gameState === "FINISH" || state.gameState === "FAILED") {
+      } else if (state.gameState === "FINISH") {
+        if (inputState.confirm) {
+          if (state.currentLevelIndex < levels.length - 1) {
+            handleOverlayAction("nextLevel");
+          } else {
+            handleOverlayAction("restartCampaign");
+          }
+        } else if (inputState.restart) {
+          startOrRestartRace();
+        }
+      } else if (state.gameState === "FAILED") {
         if (inputState.confirm || inputState.restart) {
           startOrRestartRace();
         }
@@ -305,6 +366,7 @@
     getTrack: () => track,
     getVehicle: () => vehicle,
     getGameState: () => state.gameState,
+    getLevelIndex: () => state.currentLevelIndex,
     redraw: renderFrame
   };
 
