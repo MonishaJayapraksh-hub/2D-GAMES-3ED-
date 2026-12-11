@@ -8,12 +8,23 @@
     "ArrowDown",
     "ArrowLeft",
     "ArrowRight",
-    "Space"
+    "Space",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End"
   ]);
+
+  function isInteractiveElement(target) {
+    if (!target || !target.tagName) return false;
+    const tag = target.tagName.toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  }
 
   function createInputController() {
     const keyMap = new Set();
     const pointerMap = new Set();
+
     let flipQueued = false;
     let confirmQueued = false;
     let pauseQueued = false;
@@ -30,15 +41,25 @@
     }
 
     function onKeyDown(e) {
+      if (isInteractiveElement(e.target)) return;
+
       if (SCROLL_PREVENT_CODES.has(e.code)) {
         e.preventDefault();
       }
-      if (e.code === "Space" && !e.repeat) {
+
+      if ((e.code === "Space" || e.code === "KeyG") && !e.repeat) {
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
         flipQueued = true;
       }
+
       if (e.code === "Enter" && !e.repeat) {
-        confirmQueued = true;
+        if (!e.target || e.target.tagName !== "BUTTON") {
+          confirmQueued = true;
+        }
       }
+
       if ((e.code === "KeyP" || e.code === "Escape") && !e.repeat) {
         pauseQueued = true;
       }
@@ -48,10 +69,13 @@
       if (e.code === "KeyM" && !e.repeat) {
         soundToggleQueued = true;
       }
+
       keyMap.add(e.code);
     }
 
     function onKeyUp(e) {
+      if (isInteractiveElement(e.target)) return;
+
       if (SCROLL_PREVENT_CODES.has(e.code)) {
         e.preventDefault();
       }
@@ -69,12 +93,14 @@
 
       const release = () => {
         pointerMap.delete(virtualCode);
+        btn.classList.remove("is-active");
       };
 
       btn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         btn.blur();
         pointerMap.add(virtualCode);
+        btn.classList.add("is-active");
       });
       btn.addEventListener("pointerup", release);
       btn.addEventListener("pointercancel", release);
@@ -121,8 +147,8 @@
         return {
           accelerate: isCodeActive(["ArrowUp", "KeyW", "PointerAccel"]),
           brake: isCodeActive(["ArrowDown", "KeyS", "PointerBrake"]),
-          left: isCodeActive(["ArrowLeft", "KeyA"]),
-          right: isCodeActive(["ArrowRight", "KeyD"]),
+          left: isCodeActive(["ArrowLeft", "KeyA", "PointerLeft"]),
+          right: isCodeActive(["ArrowRight", "KeyD", "PointerRight"]),
           flip: flipQueued,
           confirm: confirmQueued,
           pause: pauseQueued,
