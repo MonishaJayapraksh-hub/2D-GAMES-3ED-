@@ -125,7 +125,7 @@
       if (hudToast) {
         hudToast.textContent = "OFF TRACK! STEER BACK TO TRACK";
         hudToast.classList.add("is-warning");
-        hudToast.classList.remove("is-recovery");
+        hudToast.classList.remove("is-recovery", "is-corner-apex", "is-corner-drift");
       }
     } else {
       if (state.wasOffTrack) {
@@ -135,12 +135,25 @@
         state.recoveryToastTimer = Math.max(0, state.recoveryToastTimer - dt);
         if (hudToast) {
           hudToast.textContent = state.recoveryToastTimer > 0 ? "BACK ON TRACK" : "";
-          hudToast.classList.remove("is-warning");
+          hudToast.classList.remove("is-warning", "is-corner-apex", "is-corner-drift");
           hudToast.classList.toggle("is-recovery", state.recoveryToastTimer > 0);
+        }
+      } else if (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT") {
+        if (hudToast) {
+          const isApex = vehicle.cornerState === "APEX";
+          hudToast.textContent = isApex ? "APEX GRIP" : "CORNER DRIFT — FLIP FOR APEX";
+          hudToast.classList.remove("is-warning", "is-recovery");
+          hudToast.classList.toggle("is-corner-apex", isApex);
+          hudToast.classList.toggle("is-corner-drift", !isApex);
         }
       } else if (hudToast && hudToast.textContent !== "") {
         hudToast.textContent = "";
-        hudToast.classList.remove("is-warning", "is-recovery");
+        hudToast.classList.remove(
+          "is-warning",
+          "is-recovery",
+          "is-corner-apex",
+          "is-corner-drift"
+        );
       }
     }
     state.wasOffTrack = vehicle.isOffTrack;

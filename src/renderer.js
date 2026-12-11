@@ -717,6 +717,68 @@
     ctx.restore();
   }
 
+  function drawCornerMarks(ctx, vehicle) {
+    const marks = vehicle.cornerMarks;
+    if (!marks || marks.length === 0) return;
+
+    ctx.save();
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+
+    for (let i = 1; i < marks.length; i++) {
+      const prev = marks[i - 1];
+      const curr = marks[i];
+      const gapSq = (curr.x1 - prev.x1) ** 2 + (curr.y1 - prev.y1) ** 2;
+      if (gapSq > 400) continue;
+
+      const alpha = Math.min(prev.alpha, curr.alpha);
+      ctx.strokeStyle = curr.isApex
+        ? `rgba(45, 212, 191, ${(alpha * 0.65).toFixed(3)})`
+        : `rgba(245, 158, 11, ${(alpha * 0.65).toFixed(3)})`;
+
+      ctx.beginPath();
+      ctx.moveTo(prev.x1, prev.y1);
+      ctx.lineTo(curr.x1, curr.y1);
+      ctx.moveTo(prev.x2, prev.y2);
+      ctx.lineTo(curr.x2, curr.y2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawUpcomingCornerApexHint(ctx, track, vehicle, time) {
+    if (!vehicle || vehicle.isOffTrack || !vehicle.recommendedGravity) return;
+
+    const samples = track.samples;
+    const startIdx = Math.max(0, vehicle.sampleIndex);
+    const endIdx = Math.min(samples.length - 1, startIdx + 12);
+    if (endIdx - startIdx < 3) return;
+
+    const insideSign = vehicle.recommendedGravity === "UP" ? 1 : -1;
+    const laneOffset = track.lanes.centerOffset * insideSign;
+    const pulse = 0.45 + 0.35 * Math.sin(time * 8);
+    const color = vehicle.recommendedGravity === "UP" ? "56, 189, 248" : "45, 212, 191";
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(${color}, ${pulse.toFixed(3)})`;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let i = startIdx; i <= endIdx; i++) {
+      const s = samples[i];
+      const px = s.x + s.nx * laneOffset;
+      const py = s.y + s.ny * laneOffset;
+      if (i === startIdx) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawFlipTrail(ctx, vehicle) {
     const trail = vehicle.flipTrail;
     if (!trail || trail.length === 0) return;
@@ -789,6 +851,7 @@
   }
 
   function drawVehicle(ctx, vehicle, time) {
+    drawCornerMarks(ctx, vehicle);
     drawFlipTrail(ctx, vehicle);
     drawBoundaryFeedback(ctx, vehicle, time);
 
@@ -800,16 +863,35 @@
     const speedRatio = Math.min(1, Math.abs(vehicle.speed) / 240);
     const switchArc = vehicle.isSwitching ? Math.sin(Math.PI * vehicle.switchProgress) : 0;
     const hopScale = 1 + 0.24 * switchArc;
+    const leanShift = (vehicle.cornerLean || 0) * 1.8;
 
     ctx.save();
     ctx.translate(vehicle.x, vehicle.y);
-    ctx.rotate(vehicle.angle);
+    ctx.rotate(vehicle.angle + (vehicle.cornerLean || 0) * 0.08);
     ctx.scale(hopScale, hopScale);
+
+    // Cornering grip / drift energy arc around chassis during turns
+    if (!vehicle.isOffTrack && (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT")) {
+      const isApex = vehicle.cornerState === "APEX";
+      const arcColor = isApex ? "#2dd4bf" : "#f59e0b";
+      const insideSide = vehicle.cornerDir >= 0 ? 1 : -1;
+      const flankSide = isApex ? insideSide : -insideSide;
+      const startAngle = flankSide < 0 ? -Math.PI * 0.85 : Math.PI * 0.15;
+      const endAngle = flankSide < 0 ? -Math.PI * 0.15 : Math.PI * 0.85;
+      ctx.save();
+      ctx.strokeStyle = arcColor;
+      ctx.globalAlpha = Math.min(0.85, 0.35 + (vehicle.cornerLoad || 0) * 0.45);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, flankSide * 2, isApex ? 16 : 17, startAngle, endAngle);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Subtle ground shadow (offsets slightly during gravity switch arc)
     ctx.fillStyle = `rgba(2, 6, 14, ${(0.58 - switchArc * 0.2).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(-1, 2 + switchArc * 3.5, 16, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(-1, 2 + switchArc * 3.5 + leanShift * 0.4, 16, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle magnetic hover underglow
@@ -954,6 +1036,9 @@
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
     drawWindingTrackAndLanes(ctx, track, vehicle);
+    if (vehicle) {
+      drawUpcomingCornerApexHint(ctx, track, vehicle, time);
+    }
     drawConnectionPoints(ctx, track, time);
     drawLaneMarkers(ctx, track);
     drawCornerBeacons(ctx, track, time);

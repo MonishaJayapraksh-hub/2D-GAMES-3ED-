@@ -15,10 +15,12 @@
     brakeRate: 480,
     coastDrag: 145,
     offTrackDrag: 310,
-    turnRate: 2.95,
+    turnRate: 3.05,
     offTrackTurnRate: 3.2,
     switchDuration: 0.22,
     laneMagnetRate: 3.6,
+    centrifugalFactor: 0.14,
+    apexDriftReduction: 0.25,
     screenMargin: 22
   };
 
@@ -63,6 +65,13 @@
       lastBoundaryPos: null,
       nearestTrackPos: { x: startSample.x, y: startSample.y },
       sparks: [],
+      cornerMarks: [],
+      cornerMarkTimer: 0,
+      cornerLoad: 0,
+      cornerDir: 0,
+      cornerState: "STRAIGHT",
+      cornerLean: 0,
+      recommendedGravity: null,
       gravity: "DOWN",
       gravityDir: -1,
       isSwitching: false,
@@ -100,6 +109,29 @@
     }
     if (vehicle.sparks.length > 24) {
       vehicle.sparks.splice(0, vehicle.sparks.length - 24);
+    }
+  }
+
+  function emitCornerMarks(vehicle, isApex) {
+    const cos = Math.cos(vehicle.angle);
+    const sin = Math.sin(vehicle.angle);
+    // Rear wheel offsets in vehicle-local space: (-8.5, ±6.8)
+    const rearX = vehicle.x - cos * 8.5;
+    const rearY = vehicle.y - sin * 8.5;
+    const sideX = -sin * 6.8;
+    const sideY = cos * 6.8;
+
+    vehicle.cornerMarks.push({
+      x1: rearX - sideX,
+      y1: rearY - sideY,
+      x2: rearX + sideX,
+      y2: rearY + sideY,
+      alpha: 0.55,
+      isApex
+    });
+
+    if (vehicle.cornerMarks.length > 42) {
+      vehicle.cornerMarks.shift();
     }
   }
 
@@ -166,6 +198,14 @@
       }
     }
 
+    // Fade cornering skid/energy marks
+    for (let i = vehicle.cornerMarks.length - 1; i >= 0; i--) {
+      vehicle.cornerMarks[i].alpha -= stepDt * 0.85;
+      if (vehicle.cornerMarks[i].alpha <= 0) {
+        vehicle.cornerMarks.splice(i, 1);
+      }
+    }
+
     // Decay existing gravity switch wake trail
     for (let i = vehicle.flipTrail.length - 1; i >= 0; i--) {
       vehicle.flipTrail[i].alpha -= stepDt * 3.4;
@@ -218,8 +258,36 @@
       vehicle.speed = clamp(vehicle.speed, maxRev, maxFwd);
     }
 
-    // Speed-sensitive steering (keeps responsive recovery steering off-track)
+    // Track curvature context at current position for cornering orientation follow
+    const currentSample = track.samples[vehicle.sampleIndex];
     const absSpeed = Math.abs(vehicle.speed);
+    if (!vehicle.isOffTrack && currentSample && absSpeed > 3) {
+      const angleDiffToTrack = wrapAngle(currentSample.angle - vehicle.angle);
+      const isForwardAligned = Math.cos(angleDiffToTrack) > 0.25;
+      const isReverseAligned = Math.cos(angleDiffToTrack) < -0.25;
+
+      if (isForwardAligned || isReverseAligned) {
+        const tangentSpeed =
+          Math.cos(vehicle.angle) * vehicle.speed * currentSample.tx +
+          Math.sin(vehicle.angle) * vehicle.speed * currentSample.ty;
+        const curveTurn = tangentSpeed * currentSample.curvature;
+
+        // Follow winding track orientation smoothly without fighting active counter-steering
+        if (steerDir === 0) {
+          vehicle.angle = wrapAngle(vehicle.angle + curveTurn * 0.85 * stepDt);
+          const targetAngle = isForwardAligned
+            ? currentSample.angle
+            : wrapAngle(currentSample.angle + Math.PI);
+          const alignErr = wrapAngle(targetAngle - vehicle.angle);
+          const alignRate = clamp(absSpeed / 180, 0.2, 1.3);
+          vehicle.angle = wrapAngle(vehicle.angle + alignErr * Math.min(1, stepDt * 2.2 * alignRate));
+        } else if (steerDir * currentSample.curvature >= 0) {
+          vehicle.angle = wrapAngle(vehicle.angle + curveTurn * 0.35 * stepDt);
+        }
+      }
+    }
+
+    // Player steering (responsive on straights, curves, and off-track recovery)
     if (absSpeed > 3 && steerDir !== 0) {
       const authority = clamp(absSpeed / 70, 0.28, 1);
       const reverseSign = vehicle.speed >= -1 ? 1 : -1;
@@ -269,14 +337,35 @@
       vehicle.speed *= 0.85;
     }
 
-    // Project onto winding track and evaluate boundary collision
+    // Project onto winding track and evaluate cornering, gravity switching, and boundary collision
     const proj = GravTrack.Track.projectPoint(track, nextX, nextY, vehicle.sampleIndex);
+
+    vehicle.cornerLoad = 0;
+    vehicle.cornerDir = 0;
+    vehicle.cornerState = "STRAIGHT";
+    vehicle.recommendedGravity = null;
 
     if (proj) {
       const distFromTrack = Math.hypot(nextX - proj.x, nextY - proj.y);
       const enterLimit = track.halfWidth - 1.5;
       const reenterLimit = track.halfWidth - 4.5;
       const wasOffTrack = vehicle.isOffTrack;
+      const tangentSpeed = vx * proj.tx + vy * proj.ty;
+
+      // Evaluate cornering state & centrifugal load
+      const isSharpBend = Math.abs(proj.curvature) > 0.004 && absSpeed > 65;
+      const insideGravity = proj.curvature > 0 ? "DOWN" : "UP";
+      const isApexMatch = vehicle.gravity === insideGravity;
+
+      if (isSharpBend) {
+        vehicle.recommendedGravity = insideGravity;
+        vehicle.cornerDir = proj.curvature > 0 ? 1 : -1;
+        vehicle.cornerLoad = clamp(
+          (Math.abs(proj.curvature) / 0.01) * (absSpeed / VEHICLE_CONFIG.maxForwardSpeed),
+          0,
+          1.2
+        );
+      }
 
       if (vehicle.isSwitching && !wasOffTrack) {
         vehicle.switchProgress = Math.min(
@@ -293,9 +382,11 @@
         nextX = proj.x + proj.nx * switchLat;
         nextY = proj.y + proj.ny * switchLat;
 
+        // Keep chassis smoothly oriented with the turning curve during a mid-corner switch
         if (steerDir === 0) {
-          const angleDiff = wrapAngle(proj.angle - vehicle.angle);
-          vehicle.angle = wrapAngle(vehicle.angle + angleDiff * Math.min(1, stepDt * 5));
+          const forwardRef = vehicle.speed >= -1 ? proj.angle : wrapAngle(proj.angle + Math.PI);
+          const angleDiff = wrapAngle(forwardRef - vehicle.angle);
+          vehicle.angle = wrapAngle(vehicle.angle + angleDiff * Math.min(1, stepDt * 7.5));
         }
 
         vehicle.trailSampleTimer += stepDt;
@@ -319,17 +410,35 @@
         vehicle.isOffTrack = false;
         vehicle.isWallContact = false;
         vehicle.lateralOffset = switchLat;
+        if (isSharpBend) {
+          vehicle.cornerState = isApexMatch ? "APEX" : "DRIFT";
+        }
       } else {
+        // Apply centrifugal lateral push through corners unless off-track
+        let effectiveLateral = proj.lateral;
+        if (!wasOffTrack && Math.abs(proj.curvature) > 0.0025 && absSpeed > 45) {
+          // Positive curvature turns toward -N (DOWN), so centrifugal drift pushes toward +N (+1)
+          const rawCentrifugal =
+            tangentSpeed * tangentSpeed * proj.curvature * VEHICLE_CONFIG.centrifugalFactor;
+          const driftScale = isApexMatch ? VEHICLE_CONFIG.apexDriftReduction : 1;
+          effectiveLateral += rawCentrifugal * driftScale * stepDt;
+        }
+
+        const tangentialOffset =
+          (nextX - proj.x) * proj.tx + (nextY - proj.y) * proj.ty;
+        const effectiveDist = Math.hypot(tangentialOffset, effectiveLateral);
+
         const nowOffTrack = wasOffTrack
           ? distFromTrack > reenterLimit
-          : distFromTrack > enterLimit;
+          : effectiveDist > enterLimit;
 
         if (nowOffTrack) {
           vehicle.isOffTrack = true;
           vehicle.isWallContact = true;
           vehicle.isSwitching = false;
           vehicle.offTrackTime += stepDt;
-          vehicle.lateralOffset = proj.lateral;
+          vehicle.lateralOffset = effectiveLateral;
+          vehicle.cornerState = "OFF_TRACK";
 
           if (!wasOffTrack) {
             vehicle.collisions += 1;
@@ -348,20 +457,41 @@
           }
         } else {
           vehicle.isOffTrack = false;
-          vehicle.isWallContact = distFromTrack > track.halfWidth - vehicle.radius;
+          vehicle.isWallContact = effectiveDist > track.halfWidth - vehicle.radius;
           vehicle.offTrackTime = 0;
 
-          // Gentle magnetic surface hold toward active gravity lane while on track
+          if (isSharpBend) {
+            vehicle.cornerState = isApexMatch ? "APEX" : "DRIFT";
+          }
+
+          // Magnetic surface hold toward active gravity lane (stronger when gripping inside apex)
           const targetLat = vehicle.gravityDir * track.lanes.centerOffset;
-          const tangentialOffset =
-            (nextX - proj.x) * proj.tx + (nextY - proj.y) * proj.ty;
+          const magnetRate =
+            isSharpBend && isApexMatch
+              ? VEHICLE_CONFIG.laneMagnetRate * 1.35
+              : VEHICLE_CONFIG.laneMagnetRate;
           const pulledLat =
-            proj.lateral + (targetLat - proj.lateral) * Math.min(1, stepDt * VEHICLE_CONFIG.laneMagnetRate);
+            effectiveLateral + (targetLat - effectiveLateral) * Math.min(1, stepDt * magnetRate);
 
           nextX = proj.x + proj.tx * tangentialOffset + proj.nx * pulledLat;
           nextY = proj.y + proj.ty * tangentialOffset + proj.ny * pulledLat;
           vehicle.lateralOffset = pulledLat;
         }
+      }
+
+      // Smooth visual chassis lean & tire marks while rounding corners
+      const targetLean =
+        !vehicle.isOffTrack && isSharpBend ? vehicle.cornerDir * vehicle.cornerLoad : 0;
+      vehicle.cornerLean += (targetLean - vehicle.cornerLean) * Math.min(1, stepDt * 10);
+
+      if (!vehicle.isOffTrack && vehicle.cornerLoad > 0.42) {
+        vehicle.cornerMarkTimer += stepDt;
+        if (vehicle.cornerMarkTimer >= 0.045) {
+          vehicle.cornerMarkTimer = 0;
+          emitCornerMarks(vehicle, isApexMatch);
+        }
+      } else {
+        vehicle.cornerMarkTimer = 0;
       }
 
       vehicle.nearestTrackPos = { x: proj.x, y: proj.y };
