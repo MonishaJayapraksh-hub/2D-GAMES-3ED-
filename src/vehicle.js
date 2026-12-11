@@ -44,8 +44,9 @@
   }
 
   function createVehicle(track) {
-    const startIdx = Math.min(4, track.samples.length - 2);
-    const startSample = track.samples[startIdx];
+    const startSeg = track.segments.mainStart;
+    const startIdx = Math.min(4, startSeg.samples.length - 2);
+    const startSample = startSeg.samples[startIdx];
     const startPos = startSample.lowerCenter;
 
     return {
@@ -72,6 +73,13 @@
       cornerState: "STRAIGHT",
       cornerLean: 0,
       recommendedGravity: null,
+      activeSegmentId: "mainStart",
+      chosenRoute: null,
+      lastBranch: "routeA",
+      forkIntent: null,
+      isNearSplit: false,
+      routeToastTimer: 0,
+      rejoinToastTimer: 0,
       gravity: "DOWN",
       gravityDir: -1,
       isSwitching: false,
@@ -84,7 +92,7 @@
       lateralOffset: -track.lanes.centerOffset,
       lane: "LOWER",
       trackS: startSample.s,
-      progress: startSample.t,
+      progress: GravTrack.Track.getGlobalProgress(track, "mainStart", startSample.t),
       sampleIndex: startIdx,
       length: VEHICLE_CONFIG.length,
       width: VEHICLE_CONFIG.width,
@@ -115,7 +123,6 @@
   function emitCornerMarks(vehicle, isApex) {
     const cos = Math.cos(vehicle.angle);
     const sin = Math.sin(vehicle.angle);
-    // Rear wheel offsets in vehicle-local space: (-8.5, ±6.8)
     const rearX = vehicle.x - cos * 8.5;
     const rearY = vehicle.y - sin * 8.5;
     const sideX = -sin * 6.8;
@@ -157,7 +164,10 @@
       if (track.connectionPoints) {
         for (let i = 0; i < track.connectionPoints.length; i++) {
           const cp = track.connectionPoints[i];
-          if (Math.abs(vehicle.trackS - cp.s) <= cp.width * 0.95) {
+          if (
+            cp.segmentId === vehicle.activeSegmentId &&
+            Math.abs(vehicle.trackS - cp.s) <= cp.width * 0.95
+          ) {
             cp.activeFlash = 1;
           }
         }
@@ -166,6 +176,120 @@
       vehicle.isSwitching = false;
       vehicle.switchProgress = 1;
     }
+  }
+
+  function chooseBranchAtFork(vehicle, proj, steerDir) {
+    if (steerDir < 0) return "routeA";
+    if (steerDir > 0) return "routeB";
+    if (vehicle.forkIntent) return vehicle.forkIntent;
+    if (Math.abs(proj.lateral) > 4) return proj.lateral > 0 ? "routeA" : "routeB";
+    return vehicle.gravity === "UP" ? "routeA" : "routeB";
+  }
+
+  function resolveJunctionProjection(vehicle, track, nextX, nextY, vx, vy, steerDir) {
+    let seg = track.segments[vehicle.activeSegmentId] || track.segments.mainStart;
+    let proj = vehicle.isOffTrack
+      ? GravTrack.Track.projectPoint(track, nextX, nextY, vehicle.activeSegmentId, vehicle.sampleIndex)
+      : GravTrack.Track.projectPointOnSegment(seg, nextX, nextY, vehicle.sampleIndex);
+
+    if (!proj) return null;
+
+    // If re-entering track globally from off-track onto another segment
+    if (proj.segmentId !== vehicle.activeSegmentId) {
+      const dist = Math.hypot(nextX - proj.x, nextY - proj.y);
+      if (dist <= track.halfWidth - 4.5) {
+        vehicle.activeSegmentId = proj.segmentId;
+        if (proj.segmentId === "routeA") {
+          vehicle.chosenRoute = "ROUTE A";
+          vehicle.lastBranch = "routeA";
+        } else if (proj.segmentId === "routeB") {
+          vehicle.chosenRoute = "ROUTE B";
+          vehicle.lastBranch = "routeB";
+        } else if (proj.segmentId === "mainStart") {
+          vehicle.chosenRoute = null;
+        }
+      }
+    }
+
+    const activeSeg = track.segments[vehicle.activeSegmentId];
+    const tangentSpeed = vx * proj.tx + vy * proj.ty;
+
+    // Forward transition: mainStart -> routeA / routeB at split fork
+    if (
+      vehicle.activeSegmentId === "mainStart" &&
+      proj.sampleIndex >= activeSeg.samples.length - 2 &&
+      proj.u >= 0.85 &&
+      tangentSpeed >= -5
+    ) {
+      const branchId = chooseBranchAtFork(vehicle, proj, steerDir);
+      vehicle.activeSegmentId = branchId;
+      vehicle.lastBranch = branchId;
+      vehicle.chosenRoute = branchId === "routeA" ? "ROUTE A" : "ROUTE B";
+      vehicle.forkIntent = null;
+      vehicle.isNearSplit = false;
+      vehicle.routeToastTimer = 1.6;
+      vehicle.rejoinToastTimer = 0;
+
+      const branchSeg = track.segments[branchId];
+      proj = GravTrack.Track.projectPointOnSegment(branchSeg, nextX, nextY, 0);
+      return proj;
+    }
+
+    // Forward transition: routeA / routeB -> mainEnd at rejoin merge
+    if (
+      (vehicle.activeSegmentId === "routeA" || vehicle.activeSegmentId === "routeB") &&
+      proj.sampleIndex >= activeSeg.samples.length - 2 &&
+      proj.u >= 0.85 &&
+      tangentSpeed >= -5
+    ) {
+      vehicle.activeSegmentId = "mainEnd";
+      vehicle.rejoinToastTimer = 1.4;
+      vehicle.routeToastTimer = 0;
+
+      const endSeg = track.segments.mainEnd;
+      proj = GravTrack.Track.projectPointOnSegment(endSeg, nextX, nextY, 0);
+      return proj;
+    }
+
+    // Reverse transition: mainEnd -> lastBranch
+    if (
+      vehicle.activeSegmentId === "mainEnd" &&
+      proj.sampleIndex === 0 &&
+      proj.u <= 0.15 &&
+      tangentSpeed < -5
+    ) {
+      const prevBranchId = vehicle.lastBranch || "routeA";
+      vehicle.activeSegmentId = prevBranchId;
+      const branchSeg = track.segments[prevBranchId];
+      proj = GravTrack.Track.projectPointOnSegment(
+        branchSeg,
+        nextX,
+        nextY,
+        branchSeg.samples.length - 2
+      );
+      return proj;
+    }
+
+    // Reverse transition: routeA / routeB -> mainStart
+    if (
+      (vehicle.activeSegmentId === "routeA" || vehicle.activeSegmentId === "routeB") &&
+      proj.sampleIndex === 0 &&
+      proj.u <= 0.15 &&
+      tangentSpeed < -5
+    ) {
+      vehicle.activeSegmentId = "mainStart";
+      vehicle.chosenRoute = null;
+      const startSeg = track.segments.mainStart;
+      proj = GravTrack.Track.projectPointOnSegment(
+        startSeg,
+        nextX,
+        nextY,
+        startSeg.samples.length - 2
+      );
+      return proj;
+    }
+
+    return proj;
   }
 
   function updateVehicle(vehicle, track, input, dt) {
@@ -184,8 +308,13 @@
     if (vehicle.boundaryFlashTimer > 0) {
       vehicle.boundaryFlashTimer = Math.max(0, vehicle.boundaryFlashTimer - stepDt);
     }
+    if (vehicle.routeToastTimer > 0) {
+      vehicle.routeToastTimer = Math.max(0, vehicle.routeToastTimer - stepDt);
+    }
+    if (vehicle.rejoinToastTimer > 0) {
+      vehicle.rejoinToastTimer = Math.max(0, vehicle.rejoinToastTimer - stepDt);
+    }
 
-    // Update sparks
     for (let i = vehicle.sparks.length - 1; i >= 0; i--) {
       const sp = vehicle.sparks[i];
       sp.x += sp.vx * stepDt;
@@ -198,7 +327,6 @@
       }
     }
 
-    // Fade cornering skid/energy marks
     for (let i = vehicle.cornerMarks.length - 1; i >= 0; i--) {
       vehicle.cornerMarks[i].alpha -= stepDt * 0.85;
       if (vehicle.cornerMarks[i].alpha <= 0) {
@@ -206,7 +334,6 @@
       }
     }
 
-    // Decay existing gravity switch wake trail
     for (let i = vehicle.flipTrail.length - 1; i >= 0; i--) {
       vehicle.flipTrail[i].alpha -= stepDt * 3.4;
       if (vehicle.flipTrail[i].alpha <= 0) {
@@ -226,7 +353,7 @@
     vehicle.isBraking = brake && vehicle.speed > 5;
     vehicle.steerInput += (steerDir - vehicle.steerInput) * Math.min(1, stepDt * 14);
 
-    // Longitudinal speed update (with off-track drag and lower speed ceiling)
+    // Longitudinal speed update
     const maxFwd = vehicle.isOffTrack
       ? VEHICLE_CONFIG.offTrackMaxForward
       : VEHICLE_CONFIG.maxForwardSpeed;
@@ -258,9 +385,25 @@
       vehicle.speed = clamp(vehicle.speed, maxRev, maxFwd);
     }
 
-    // Track curvature context at current position for cornering orientation follow
-    const currentSample = track.samples[vehicle.sampleIndex];
+    // Track curvature orientation follow on active segment
+    const activeSeg = track.segments[vehicle.activeSegmentId] || track.segments.mainStart;
+    const currentSample = activeSeg.samples[clamp(vehicle.sampleIndex, 0, activeSeg.samples.length - 1)];
     const absSpeed = Math.abs(vehicle.speed);
+
+    // Track fork approach steering intent
+    const distToFork =
+      vehicle.activeSegmentId === "mainStart" ? activeSeg.totalLength - vehicle.trackS : Infinity;
+    vehicle.isNearSplit = distToFork <= 155 && !vehicle.isOffTrack;
+    if (vehicle.isNearSplit) {
+      if (steerDir < 0) {
+        vehicle.forkIntent = "routeA";
+      } else if (steerDir > 0) {
+        vehicle.forkIntent = "routeB";
+      }
+    } else if (vehicle.activeSegmentId === "mainStart" && distToFork > 190) {
+      vehicle.forkIntent = null;
+    }
+
     if (!vehicle.isOffTrack && currentSample && absSpeed > 3) {
       const angleDiffToTrack = wrapAngle(currentSample.angle - vehicle.angle);
       const isForwardAligned = Math.cos(angleDiffToTrack) > 0.25;
@@ -272,7 +415,6 @@
           Math.sin(vehicle.angle) * vehicle.speed * currentSample.ty;
         const curveTurn = tangentSpeed * currentSample.curvature;
 
-        // Follow winding track orientation smoothly without fighting active counter-steering
         if (steerDir === 0) {
           vehicle.angle = wrapAngle(vehicle.angle + curveTurn * 0.85 * stepDt);
           const targetAngle = isForwardAligned
@@ -287,7 +429,7 @@
       }
     }
 
-    // Player steering (responsive on straights, curves, and off-track recovery)
+    // Player steering
     if (absSpeed > 3 && steerDir !== 0) {
       const authority = clamp(absSpeed / 70, 0.28, 1);
       const reverseSign = vehicle.speed >= -1 ? 1 : -1;
@@ -299,13 +441,13 @@
       );
     }
 
-    // Integrate forward/steered motion
+    // Integrate motion
     const vx = Math.cos(vehicle.angle) * vehicle.speed;
     const vy = Math.sin(vehicle.angle) * vehicle.speed;
     let nextX = vehicle.x + vx * stepDt;
     let nextY = vehicle.y + vy * stepDt;
 
-    // Keep player inside the responsive logical screen bounds
+    // Keep player inside screen bounds
     const margin = VEHICLE_CONFIG.screenMargin;
     const minX = margin;
     const maxX = track.width - margin;
@@ -337,8 +479,7 @@
       vehicle.speed *= 0.85;
     }
 
-    // Project onto winding track and evaluate cornering, gravity switching, and boundary collision
-    const proj = GravTrack.Track.projectPoint(track, nextX, nextY, vehicle.sampleIndex);
+    const proj = resolveJunctionProjection(vehicle, track, nextX, nextY, vx, vy, steerDir);
 
     vehicle.cornerLoad = 0;
     vehicle.cornerDir = 0;
@@ -352,7 +493,6 @@
       const wasOffTrack = vehicle.isOffTrack;
       const tangentSpeed = vx * proj.tx + vy * proj.ty;
 
-      // Evaluate cornering state & centrifugal load
       const isSharpBend = Math.abs(proj.curvature) > 0.004 && absSpeed > 65;
       const insideGravity = proj.curvature > 0 ? "DOWN" : "UP";
       const isApexMatch = vehicle.gravity === insideGravity;
@@ -382,7 +522,6 @@
         nextX = proj.x + proj.nx * switchLat;
         nextY = proj.y + proj.ny * switchLat;
 
-        // Keep chassis smoothly oriented with the turning curve during a mid-corner switch
         if (steerDir === 0) {
           const forwardRef = vehicle.speed >= -1 ? proj.angle : wrapAngle(proj.angle + Math.PI);
           const angleDiff = wrapAngle(forwardRef - vehicle.angle);
@@ -414,10 +553,8 @@
           vehicle.cornerState = isApexMatch ? "APEX" : "DRIFT";
         }
       } else {
-        // Apply centrifugal lateral push through corners unless off-track
         let effectiveLateral = proj.lateral;
         if (!wasOffTrack && Math.abs(proj.curvature) > 0.0025 && absSpeed > 45) {
-          // Positive curvature turns toward -N (DOWN), so centrifugal drift pushes toward +N (+1)
           const rawCentrifugal =
             tangentSpeed * tangentSpeed * proj.curvature * VEHICLE_CONFIG.centrifugalFactor;
           const driftScale = isApexMatch ? VEHICLE_CONFIG.apexDriftReduction : 1;
@@ -464,12 +601,16 @@
             vehicle.cornerState = isApexMatch ? "APEX" : "DRIFT";
           }
 
-          // Magnetic surface hold toward active gravity lane (stronger when gripping inside apex)
+          // Magnetic surface hold (relaxed briefly while actively steering at the split)
           const targetLat = vehicle.gravityDir * track.lanes.centerOffset;
-          const magnetRate =
+          let magnetRate =
             isSharpBend && isApexMatch
               ? VEHICLE_CONFIG.laneMagnetRate * 1.35
               : VEHICLE_CONFIG.laneMagnetRate;
+          if (vehicle.isNearSplit && steerDir !== 0) {
+            magnetRate *= 0.35;
+          }
+
           const pulledLat =
             effectiveLateral + (targetLat - effectiveLateral) * Math.min(1, stepDt * magnetRate);
 
@@ -479,7 +620,6 @@
         }
       }
 
-      // Smooth visual chassis lean & tire marks while rounding corners
       const targetLean =
         !vehicle.isOffTrack && isSharpBend ? vehicle.cornerDir * vehicle.cornerLoad : 0;
       vehicle.cornerLean += (targetLean - vehicle.cornerLean) * Math.min(1, stepDt * 10);
@@ -496,8 +636,12 @@
 
       vehicle.nearestTrackPos = { x: proj.x, y: proj.y };
       vehicle.sampleIndex = proj.sampleIndex;
-      vehicle.trackS = clamp(proj.s, 0, track.totalLength);
-      vehicle.progress = clamp(vehicle.trackS / track.totalLength, 0, 1);
+      vehicle.trackS = proj.s;
+      vehicle.progress = GravTrack.Track.getGlobalProgress(
+        track,
+        vehicle.activeSegmentId,
+        proj.t
+      );
 
       if (vehicle.isOffTrack) {
         vehicle.lane = "OFF_TRACK";

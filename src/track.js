@@ -10,28 +10,57 @@
   const LANE_CENTER_OFFSET = (LANE_INNER_OFFSET + LANE_OUTER_OFFSET) * 0.5;
   const SAMPLE_STEP = 8;
 
-  const CONTROL_POINTS = [
-    { x: 92, y: 585 },
-    { x: 245, y: 585 },
-    { x: 415, y: 560 },
-    { x: 515, y: 465 },
-    { x: 445, y: 335 },
-    { x: 290, y: 290 },
-    { x: 175, y: 205 },
-    { x: 290, y: 120 },
-    { x: 500, y: 125 },
-    { x: 725, y: 135 },
-    { x: 935, y: 125 },
-    { x: 1070, y: 225 },
-    { x: 975, y: 345 },
-    { x: 795, y: 375 },
-    { x: 695, y: 485 },
-    { x: 835, y: 585 },
-    { x: 1085, y: 585 }
-  ];
+  const SEGMENT_CONTROL_POINTS = {
+    mainStart: [
+      { x: 92, y: 585 },
+      { x: 245, y: 585 },
+      { x: 415, y: 560 },
+      { x: 515, y: 465 },
+      { x: 445, y: 335 },
+      { x: 290, y: 290 },
+      { x: 175, y: 205 },
+      { x: 275, y: 125 },
+      { x: 375, y: 125 },
+      { x: 455, y: 125 }
+    ],
+    routeA: [
+      { x: 455, y: 125 },
+      { x: 510, y: 120 },
+      { x: 595, y: 88 },
+      { x: 710, y: 86 },
+      { x: 810, y: 102 },
+      { x: 855, y: 121 },
+      { x: 885, y: 125 }
+    ],
+    routeB: [
+      { x: 455, y: 125 },
+      { x: 510, y: 134 },
+      { x: 585, y: 232 },
+      { x: 700, y: 248 },
+      { x: 790, y: 222 },
+      { x: 840, y: 144 },
+      { x: 885, y: 125 }
+    ],
+    mainEnd: [
+      { x: 885, y: 125 },
+      { x: 955, y: 128 },
+      { x: 1070, y: 225 },
+      { x: 975, y: 345 },
+      { x: 795, y: 375 },
+      { x: 695, y: 485 },
+      { x: 835, y: 585 },
+      { x: 1085, y: 585 }
+    ]
+  };
 
-  const CONNECTION_FRACTIONS = [0.12, 0.25, 0.37, 0.46, 0.61, 0.73, 0.86];
-  const LANE_MARKER_FRACTIONS = [0.055, 0.54, 0.925];
+  const SEGMENT_ORDER = ["mainStart", "routeA", "routeB", "mainEnd"];
+
+  const SEGMENT_CONNECTION_FRACTIONS = {
+    mainStart: [0.16, 0.44, 0.76],
+    routeA: [0.5],
+    routeB: [0.5],
+    mainEnd: [0.22, 0.52, 0.8]
+  };
 
   function createSeededRandom(seed) {
     let s = seed >>> 0;
@@ -39,6 +68,10 @@
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
   }
 
   function knotDist(a, b, alpha) {
@@ -117,7 +150,7 @@
       cumLengths.push(total);
     }
 
-    const count = Math.max(20, Math.round(total / stepLength));
+    const count = Math.max(12, Math.round(total / stepLength));
     const samples = [];
     let cursor = 0;
 
@@ -130,7 +163,7 @@
       const segStart = cumLengths[cursor];
       const segEnd = cumLengths[cursor + 1];
       const span = Math.max(1e-6, segEnd - segStart);
-      const frac = Math.max(0, Math.min(1, (targetS - segStart) / span));
+      const frac = clamp((targetS - segStart) / span, 0, 1);
       const pt = lerpPoint(dense[cursor], dense[cursor + 1], frac);
 
       samples.push({
@@ -174,6 +207,8 @@
       samples[i].ny = ny;
       samples[i].angle = Math.atan2(ty, tx);
       samples[i].curvature = curvature;
+      samples[i].hideUpperRail = false;
+      samples[i].hideLowerRail = false;
       samples[i].upper = {
         x: samples[i].x + nx * halfWidth,
         y: samples[i].y + ny * halfWidth
@@ -195,40 +230,109 @@
     return samples;
   }
 
+  function buildSegment(id, controlPoints, progressStart, progressEnd) {
+    const dense = buildDenseSpline(controlPoints, 28);
+    const { samples, totalLength } = resampleUniformly(dense, SAMPLE_STEP);
+    enrichTrackSamples(samples, TRACK_HALF_WIDTH);
+
+    return {
+      id,
+      samples,
+      totalLength,
+      progressStart,
+      progressEnd
+    };
+  }
+
+  function minDistToSegmentSamples(x, y, otherSamples) {
+    let minSq = Infinity;
+    for (let i = 0; i < otherSamples.length; i++) {
+      const s = otherSamples[i];
+      const dx = x - s.x;
+      const dy = y - s.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < minSq) {
+        minSq = dSq;
+      }
+    }
+    return Math.sqrt(minSq);
+  }
+
+  function markJunctionHiddenRails(segments) {
+    const { routeA, routeB } = segments;
+
+    // Route A sits above Route B, so its inner facing rail is lower (-N)
+    for (let i = 0; i < routeA.samples.length; i++) {
+      const sp = routeA.samples[i];
+      if (minDistToSegmentSamples(sp.lower.x, sp.lower.y, routeB.samples) < TRACK_HALF_WIDTH + 1) {
+        sp.hideLowerRail = true;
+      }
+    }
+
+    // Route B sits below Route A, so its inner facing rail is upper (+N)
+    for (let i = 0; i < routeB.samples.length; i++) {
+      const sp = routeB.samples[i];
+      if (minDistToSegmentSamples(sp.upper.x, sp.upper.y, routeA.samples) < TRACK_HALF_WIDTH + 1) {
+        sp.hideUpperRail = true;
+      }
+    }
+  }
+
   function findSampleIndexByFraction(samples, tFraction) {
-    const clamped = Math.max(0, Math.min(1, tFraction));
+    const clamped = clamp(tFraction, 0, 1);
     return Math.min(samples.length - 2, Math.max(1, Math.round(clamped * (samples.length - 1))));
   }
 
-  function buildLaneFeatures(samples) {
-    const connectionPoints = CONNECTION_FRACTIONS.map((frac, idx) => {
-      const sampleIndex = findSampleIndexByFraction(samples, frac);
-      const sp = samples[sampleIndex];
-      return {
-        id: `link-${idx + 1}`,
-        label: `S${idx + 1}`,
-        sampleIndex,
-        s: sp.s,
-        t: sp.t,
-        x: sp.x,
-        y: sp.y,
-        tx: sp.tx,
-        ty: sp.ty,
-        nx: sp.nx,
-        ny: sp.ny,
-        angle: sp.angle,
-        width: 34,
-        upperAnchor: { ...sp.upperCenter },
-        lowerAnchor: { ...sp.lowerCenter },
-        phase: idx * 0.85
-      };
-    });
+  function buildConnectionPoints(segments) {
+    const connectionPoints = [];
+    let counter = 0;
 
-    const laneMarkers = LANE_MARKER_FRACTIONS.map((frac, idx) => {
-      const sampleIndex = findSampleIndexByFraction(samples, frac);
-      const sp = samples[sampleIndex];
+    for (const segId of SEGMENT_ORDER) {
+      const seg = segments[segId];
+      const fractions = SEGMENT_CONNECTION_FRACTIONS[segId] || [];
+      for (const frac of fractions) {
+        counter += 1;
+        const sampleIndex = findSampleIndexByFraction(seg.samples, frac);
+        const sp = seg.samples[sampleIndex];
+        connectionPoints.push({
+          id: `link-${counter}`,
+          segmentId: segId,
+          label: `S${counter}`,
+          sampleIndex,
+          s: sp.s,
+          t: sp.t,
+          x: sp.x,
+          y: sp.y,
+          tx: sp.tx,
+          ty: sp.ty,
+          nx: sp.nx,
+          ny: sp.ny,
+          angle: sp.angle,
+          width: 34,
+          upperAnchor: { ...sp.upperCenter },
+          lowerAnchor: { ...sp.lowerCenter },
+          phase: counter * 0.85,
+          activeFlash: 0
+        });
+      }
+    }
+
+    return connectionPoints;
+  }
+
+  function buildLaneMarkers(segments) {
+    const markerSpecs = [
+      { segId: "mainStart", frac: 0.1 },
+      { segId: "mainEnd", frac: 0.87 }
+    ];
+
+    return markerSpecs.map((spec, idx) => {
+      const seg = segments[spec.segId];
+      const sampleIndex = findSampleIndexByFraction(seg.samples, spec.frac);
+      const sp = seg.samples[sampleIndex];
       return {
         id: `lane-marker-${idx + 1}`,
+        segmentId: spec.segId,
         sampleIndex,
         x: sp.x,
         y: sp.y,
@@ -245,17 +349,11 @@
         }
       };
     });
-
-    return {
-      connectionPoints,
-      laneMarkers
-    };
   }
 
-  function buildScenery(samples, width, height) {
+  function buildScenery(segments, width, height) {
     const rand = createSeededRandom(42077);
 
-    // Distant starfield / ambient light specks
     const stars = [];
     for (let i = 0; i < 85; i++) {
       stars.push({
@@ -267,7 +365,6 @@
       });
     }
 
-    // Background skyline silhouettes (dark futuristic circuit towers)
     const skyline = [];
     let sx = -10;
     while (sx < width + 20) {
@@ -286,35 +383,37 @@
       sx += bw + 10 + Math.floor(rand() * 18);
     }
 
-    // Structural support pylons anchored at regular intervals along the winding ribbon
     const pylons = [];
-    for (let i = 16; i < samples.length - 14; i += 28) {
-      const sp = samples[i];
-      pylons.push({
-        x: sp.x,
-        y: sp.y,
-        nx: sp.nx,
-        ny: sp.ny,
-        angle: sp.angle,
-        beaconPhase: i * 0.25
-      });
-    }
-
-    // Corner warning beacons where curvature exceeds threshold (placed on outside of turn)
     const cornerBeacons = [];
-    let lastBeaconIdx = -24;
-    for (let i = 8; i < samples.length - 8; i++) {
-      if (Math.abs(samples[i].curvature) > 0.0085 && i - lastBeaconIdx >= 24) {
+
+    for (const segId of SEGMENT_ORDER) {
+      const samples = segments[segId].samples;
+      for (let i = 14; i < samples.length - 12; i += 28) {
         const sp = samples[i];
-        const outsideSide = sp.curvature > 0 ? 1 : -1;
-        cornerBeacons.push({
-          x: sp.x + sp.nx * outsideSide * (TRACK_HALF_WIDTH + 22),
-          y: sp.y + sp.ny * outsideSide * (TRACK_HALF_WIDTH + 22),
+        pylons.push({
+          x: sp.x,
+          y: sp.y,
+          nx: sp.nx,
+          ny: sp.ny,
           angle: sp.angle,
-          side: outsideSide,
-          phase: i * 0.4
+          beaconPhase: i * 0.25
         });
-        lastBeaconIdx = i;
+      }
+
+      let lastBeaconIdx = -24;
+      for (let i = 8; i < samples.length - 8; i++) {
+        if (Math.abs(samples[i].curvature) > 0.0085 && i - lastBeaconIdx >= 24) {
+          const sp = samples[i];
+          const outsideSide = sp.curvature > 0 ? 1 : -1;
+          cornerBeacons.push({
+            x: sp.x + sp.nx * outsideSide * (TRACK_HALF_WIDTH + 22),
+            y: sp.y + sp.ny * outsideSide * (TRACK_HALF_WIDTH + 22),
+            angle: sp.angle,
+            side: outsideSide,
+            phase: i * 0.4
+          });
+          lastBeaconIdx = i;
+        }
       }
     }
 
@@ -326,11 +425,8 @@
     };
   }
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
-
-  function projectToSegmentRange(samples, x, y, startIdx, endIdx) {
+  function projectToSegmentRange(segment, x, y, startIdx, endIdx) {
+    const samples = segment.samples;
     let bestDistSq = Infinity;
     let bestResult = null;
 
@@ -359,6 +455,7 @@
         const ny = -tx;
 
         bestResult = {
+          segmentId: segment.id,
           sampleIndex: i,
           u,
           x: px,
@@ -380,29 +477,83 @@
     return bestResult;
   }
 
-  function projectPoint(track, x, y, hintIndex = null) {
-    const samples = track.samples;
+  function projectPointOnSegment(segment, x, y, hintIndex = null) {
+    const samples = segment.samples;
     const maxSeg = samples.length - 2;
 
     if (hintIndex !== null && hintIndex >= 0 && hintIndex <= maxSeg) {
       const start = Math.max(0, hintIndex - 16);
       const end = Math.min(maxSeg, hintIndex + 16);
-      const local = projectToSegmentRange(samples, x, y, start, end);
-      const maxLocalDist = track.halfWidth + 28;
+      const local = projectToSegmentRange(segment, x, y, start, end);
+      const maxLocalDist = TRACK_HALF_WIDTH + 28;
       if (local && local.distSq <= maxLocalDist * maxLocalDist) {
         return local;
       }
     }
 
-    return projectToSegmentRange(samples, x, y, 0, maxSeg);
+    return projectToSegmentRange(segment, x, y, 0, maxSeg);
+  }
+
+  function projectPoint(track, x, y, hintSegmentId = null, hintIndex = null) {
+    if (hintSegmentId && track.segments[hintSegmentId]) {
+      const seg = track.segments[hintSegmentId];
+      const local = projectPointOnSegment(seg, x, y, hintIndex);
+      const maxLocalDist = TRACK_HALF_WIDTH + 26;
+      if (local && local.distSq <= maxLocalDist * maxLocalDist) {
+        return local;
+      }
+    }
+
+    let bestGlobal = null;
+    for (const segId of SEGMENT_ORDER) {
+      const seg = track.segments[segId];
+      const candidate = projectToSegmentRange(seg, x, y, 0, seg.samples.length - 2);
+      if (candidate && (!bestGlobal || candidate.distSq < bestGlobal.distSq)) {
+        bestGlobal = candidate;
+      }
+    }
+
+    return bestGlobal;
+  }
+
+  function getGlobalProgress(track, segmentId, localT) {
+    const seg = track.segments[segmentId];
+    if (!seg) return 0;
+    const clampedT = clamp(localT, 0, 1);
+    return seg.progressStart + (seg.progressEnd - seg.progressStart) * clampedT;
   }
 
   function createCircuit(width = 1200, height = 720) {
-    const dense = buildDenseSpline(CONTROL_POINTS, 28);
-    const { samples, totalLength } = resampleUniformly(dense, SAMPLE_STEP);
-    enrichTrackSamples(samples, TRACK_HALF_WIDTH);
-    const { connectionPoints, laneMarkers } = buildLaneFeatures(samples);
-    const scenery = buildScenery(samples, width, height);
+    const segStartRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.mainStart, 28);
+    const segARaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.routeA, 28);
+    const segBRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.routeB, 28);
+    const segEndRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.mainEnd, 28);
+
+    const lenStart = resampleUniformly(segStartRaw, SAMPLE_STEP).totalLength;
+    const lenA = resampleUniformly(segARaw, SAMPLE_STEP).totalLength;
+    const lenB = resampleUniformly(segBRaw, SAMPLE_STEP).totalLength;
+    const lenEnd = resampleUniformly(segEndRaw, SAMPLE_STEP).totalLength;
+
+    const avgBranchLen = (lenA + lenB) * 0.5;
+    const nominalTotal = lenStart + avgBranchLen + lenEnd;
+    const pSplit = lenStart / nominalTotal;
+    const pMerge = (lenStart + avgBranchLen) / nominalTotal;
+
+    const segments = {
+      mainStart: buildSegment("mainStart", SEGMENT_CONTROL_POINTS.mainStart, 0, pSplit),
+      routeA: buildSegment("routeA", SEGMENT_CONTROL_POINTS.routeA, pSplit, pMerge),
+      routeB: buildSegment("routeB", SEGMENT_CONTROL_POINTS.routeB, pSplit, pMerge),
+      mainEnd: buildSegment("mainEnd", SEGMENT_CONTROL_POINTS.mainEnd, pMerge, 1)
+    };
+
+    markJunctionHiddenRails(segments);
+
+    const connectionPoints = buildConnectionPoints(segments);
+    const laneMarkers = buildLaneMarkers(segments);
+    const scenery = buildScenery(segments, width, height);
+
+    const forkSample = segments.mainStart.samples[segments.mainStart.samples.length - 1];
+    const mergeSample = segments.mainEnd.samples[0];
 
     return {
       width,
@@ -414,12 +565,22 @@
         outerOffset: LANE_OUTER_OFFSET,
         centerOffset: LANE_CENTER_OFFSET
       },
-      totalLength,
-      samples,
+      totalLength: nominalTotal,
+      segmentOrder: SEGMENT_ORDER,
+      segments,
+      samples: segments.mainStart.samples,
+      forkPoint: forkSample,
+      mergePoint: mergeSample,
+      routeMeta: {
+        mainStart: { label: "MAIN", color: "#38bdf8" },
+        routeA: { label: "ROUTE A", shortLabel: "A", name: "RIDGE", color: "#38bdf8" },
+        routeB: { label: "ROUTE B", shortLabel: "B", name: "VALLEY", color: "#2dd4bf" },
+        mainEnd: { label: "MAIN", color: "#2dd4bf" }
+      },
       connectionPoints,
       laneMarkers,
-      startGate: samples[4],
-      finishGate: samples[samples.length - 5],
+      startGate: segments.mainStart.samples[4],
+      finishGate: segments.mainEnd.samples[segments.mainEnd.samples.length - 5],
       scenery
     };
   }
@@ -427,6 +588,8 @@
   GravTrack.Track = {
     createCircuit,
     projectPoint,
+    projectPointOnSegment,
+    getGlobalProgress,
     TRACK_HALF_WIDTH,
     TRACK_CASING_WIDTH,
     LANE_INNER_OFFSET,

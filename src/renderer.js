@@ -257,142 +257,325 @@
     }
   }
 
+  function traceClippedOffsetLine(ctx, samples, offset, hideFlag) {
+    if (!samples || samples.length === 0) return;
+    ctx.beginPath();
+    let penDown = false;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      if (hideFlag && s[hideFlag]) {
+        penDown = false;
+        continue;
+      }
+      const px = s.x + s.nx * offset;
+      const py = s.y + s.ny * offset;
+      if (!penDown) {
+        ctx.moveTo(px, py);
+        penDown = true;
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+  }
+
+  function traceClippedRail(ctx, samples, pointKey, hideFlag) {
+    if (!samples || samples.length === 0) return;
+    ctx.beginPath();
+    let penDown = false;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      if (hideFlag && s[hideFlag]) {
+        penDown = false;
+        continue;
+      }
+      const pt = s[pointKey];
+      if (!penDown) {
+        ctx.moveTo(pt.x, pt.y);
+        penDown = true;
+      } else {
+        ctx.lineTo(pt.x, pt.y);
+      }
+    }
+  }
+
   function drawWindingTrackAndLanes(ctx, track, vehicle = null) {
-    const samples = track.samples;
     const hw = track.halfWidth;
     const cw = track.casingWidth;
     const { innerOffset, outerOffset, centerOffset } = track.lanes;
     const activeGravity = vehicle ? vehicle.gravity : null;
+    const segments = track.segmentOrder.map((id) => track.segments[id]);
 
     ctx.save();
 
-    // 1. Soft drop shadow and magnetic field underglow
+    // 1. Soft drop shadow and magnetic field underglow across all connected segments
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.beginPath();
-    tracePolyline(ctx, samples);
-    ctx.strokeStyle = "rgba(2, 6, 14, 0.76)";
-    ctx.lineWidth = (hw + cw) * 2 + 16;
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
-    ctx.lineWidth = (hw + cw) * 2 + 28;
-    ctx.stroke();
-
-    // 2. Outer structural track casing
-    traceRibbon(ctx, samples, hw + cw);
-    ctx.fillStyle = "#16243d";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // 3. Recessed central gravity transition channel
-    traceRibbon(ctx, samples, hw);
-    ctx.fillStyle = "#070d18";
-    ctx.fill();
-
-    // 4. Upper and Lower connected driving surface lanes
-    traceOffsetBand(ctx, samples, innerOffset, outerOffset);
-    ctx.fillStyle = activeGravity === "UP" ? "rgba(24, 54, 94, 0.96)" : "rgba(20, 42, 74, 0.92)";
-    ctx.fill();
-
-    traceOffsetBand(ctx, samples, -innerOffset, -outerOffset);
-    ctx.fillStyle = activeGravity === "DOWN" ? "rgba(17, 58, 72, 0.96)" : "rgba(15, 45, 58, 0.92)";
-    ctx.fill();
-
-    // Subtle luminous lane surface sheen
-    traceOffsetBand(ctx, samples, innerOffset + 3, outerOffset - 3);
-    ctx.fillStyle = activeGravity === "UP" ? "rgba(56, 189, 248, 0.22)" : "rgba(56, 189, 248, 0.12)";
-    ctx.fill();
-
-    traceOffsetBand(ctx, samples, -(innerOffset + 3), -(outerOffset - 3));
-    ctx.fillStyle = activeGravity === "DOWN" ? "rgba(45, 212, 191, 0.22)" : "rgba(45, 212, 191, 0.12)";
-    ctx.fill();
-
-    // Inner channel curbs separating Upper & Lower surfaces
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.58)";
-    traceOffsetLine(ctx, samples, innerOffset);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(45, 212, 191, 0.58)";
-    traceOffsetLine(ctx, samples, -innerOffset);
-    ctx.stroke();
-
-    // 5. Outer corner kerbs on tight turns
-    const kerbThreshold = 0.0055;
-    for (let i = 0; i < samples.length - 1; i++) {
-      const a = samples[i];
-      const b = samples[i + 1];
-      if (Math.abs(a.curvature) < kerbThreshold) continue;
-
-      const side = a.curvature > 0 ? 1 : -1;
-      const innerR = hw - 1;
-      const outerR = hw + 7;
-
+    for (const seg of segments) {
       ctx.beginPath();
-      ctx.moveTo(a.x + a.nx * side * innerR, a.y + a.ny * side * innerR);
-      ctx.lineTo(b.x + b.nx * side * innerR, b.y + b.ny * side * innerR);
-      ctx.lineTo(b.x + b.nx * side * outerR, b.y + b.ny * side * outerR);
-      ctx.lineTo(a.x + a.nx * side * outerR, a.y + a.ny * side * outerR);
-      ctx.closePath();
+      tracePolyline(ctx, seg.samples);
+      ctx.strokeStyle = "rgba(2, 6, 14, 0.76)";
+      ctx.lineWidth = (hw + cw) * 2 + 16;
+      ctx.stroke();
 
-      const stripe = Math.floor(i / 2) % 2 === 0;
-      ctx.fillStyle = stripe ? "rgba(245, 158, 11, 0.85)" : "rgba(226, 232, 240, 0.82)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
+      ctx.lineWidth = (hw + cw) * 2 + 28;
+      ctx.stroke();
+    }
+
+    // 2. Outer structural track casing across all segments
+    for (const seg of segments) {
+      traceRibbon(ctx, seg.samples, hw + cw);
+      ctx.fillStyle = "#16243d";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // 3. Recessed central gravity transition channel across all segments
+    for (const seg of segments) {
+      traceRibbon(ctx, seg.samples, hw);
+      ctx.fillStyle = "#070d18";
       ctx.fill();
     }
 
-    // 6. Outer magnetic boundary rails
-    const upperPts = samples.map((s) => s.upper);
-    const lowerPts = samples.map((s) => s.lower);
+    // 4. Upper and Lower connected driving surface lanes
+    for (const seg of segments) {
+      const samples = seg.samples;
+      const isSelectedBranch =
+        vehicle && (vehicle.activeSegmentId === seg.id ||
+          (vehicle.chosenRoute === "ROUTE A" && seg.id === "routeA") ||
+          (vehicle.chosenRoute === "ROUTE B" && seg.id === "routeB"));
+      const boost = isSelectedBranch ? 0.05 : 0;
 
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = "#38bdf8";
-    ctx.beginPath();
-    tracePolyline(ctx, upperPts);
-    ctx.stroke();
+      traceOffsetBand(ctx, samples, innerOffset, outerOffset);
+      ctx.fillStyle =
+        activeGravity === "UP"
+          ? `rgba(24, 54, 94, ${(0.94 + boost).toFixed(2)})`
+          : "rgba(20, 42, 74, 0.92)";
+      ctx.fill();
 
-    ctx.strokeStyle = "#2dd4bf";
-    ctx.beginPath();
-    tracePolyline(ctx, lowerPts);
-    ctx.stroke();
+      traceOffsetBand(ctx, samples, -innerOffset, -outerOffset);
+      ctx.fillStyle =
+        activeGravity === "DOWN"
+          ? `rgba(17, 58, 72, ${(0.94 + boost).toFixed(2)})`
+          : "rgba(15, 45, 58, 0.92)";
+      ctx.fill();
 
-    // 7. Central channel guide line
-    ctx.save();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([8, 12]);
-    ctx.beginPath();
-    tracePolyline(ctx, samples);
-    ctx.stroke();
-    ctx.restore();
+      traceOffsetBand(ctx, samples, innerOffset + 3, outerOffset - 3);
+      ctx.fillStyle =
+        activeGravity === "UP"
+          ? `rgba(56, 189, 248, ${(0.22 + boost).toFixed(2)})`
+          : "rgba(56, 189, 248, 0.12)";
+      ctx.fill();
 
-    // 8. Directional lane chevrons & surface grip ticks on Upper and Lower lanes
-    for (let i = 10; i < samples.length - 10; i += 14) {
-      const s = samples[i];
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.rotate(s.angle);
+      traceOffsetBand(ctx, samples, -(innerOffset + 3), -(outerOffset - 3));
+      ctx.fillStyle =
+        activeGravity === "DOWN"
+          ? `rgba(45, 212, 191, ${(0.22 + boost).toFixed(2)})`
+          : "rgba(45, 212, 191, 0.12)";
+      ctx.fill();
+    }
 
-      // Upper lane chevron (local -Y is +N)
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.56)";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-4, -centerOffset - 4);
-      ctx.lineTo(3, -centerOffset);
-      ctx.lineTo(-4, -centerOffset + 4);
+    // 5. Inner channel curbs, corner kerbs, outer rails, and lane chevrons per segment
+    const kerbThreshold = 0.0055;
+    for (const seg of segments) {
+      const samples = seg.samples;
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.58)";
+      traceClippedOffsetLine(ctx, samples, innerOffset, "hideUpperRail");
       ctx.stroke();
 
-      // Lower lane chevron (local +Y is -N)
-      ctx.strokeStyle = "rgba(94, 234, 212, 0.56)";
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.58)";
+      traceClippedOffsetLine(ctx, samples, -innerOffset, "hideLowerRail");
+      ctx.stroke();
+
+      for (let i = 0; i < samples.length - 1; i++) {
+        const a = samples[i];
+        const b = samples[i + 1];
+        if (Math.abs(a.curvature) < kerbThreshold) continue;
+
+        const side = a.curvature > 0 ? 1 : -1;
+        if ((side > 0 && a.hideUpperRail) || (side < 0 && a.hideLowerRail)) continue;
+
+        const innerR = hw - 1;
+        const outerR = hw + 7;
+
+        ctx.beginPath();
+        ctx.moveTo(a.x + a.nx * side * innerR, a.y + a.ny * side * innerR);
+        ctx.lineTo(b.x + b.nx * side * innerR, b.y + b.ny * side * innerR);
+        ctx.lineTo(b.x + b.nx * side * outerR, b.y + b.ny * side * outerR);
+        ctx.lineTo(a.x + a.nx * side * outerR, a.y + a.ny * side * outerR);
+        ctx.closePath();
+
+        const stripe = Math.floor(i / 2) % 2 === 0;
+        ctx.fillStyle = stripe ? "rgba(245, 158, 11, 0.85)" : "rgba(226, 232, 240, 0.82)";
+        ctx.fill();
+      }
+
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "#38bdf8";
+      traceClippedRail(ctx, samples, "upper", "hideUpperRail");
+      ctx.stroke();
+
+      ctx.strokeStyle = "#2dd4bf";
+      traceClippedRail(ctx, samples, "lower", "hideLowerRail");
+      ctx.stroke();
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 12]);
       ctx.beginPath();
-      ctx.moveTo(-4, centerOffset - 4);
-      ctx.lineTo(3, centerOffset);
-      ctx.lineTo(-4, centerOffset + 4);
+      tracePolyline(ctx, samples);
+      ctx.stroke();
+      ctx.restore();
+
+      for (let i = 10; i < samples.length - 10; i += 14) {
+        const s = samples[i];
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle);
+
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.56)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-4, -centerOffset - 4);
+        ctx.lineTo(3, -centerOffset);
+        ctx.lineTo(-4, -centerOffset + 4);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(94, 234, 212, 0.56)";
+        ctx.beginPath();
+        ctx.moveTo(-4, centerOffset - 4);
+        ctx.lineTo(3, centerOffset);
+        ctx.lineTo(-4, centerOffset + 4);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawSplitAndRejoinMarkers(ctx, track, vehicle, time) {
+    const fork = track.forkPoint;
+    const merge = track.mergePoint;
+    const pulse = 0.65 + 0.35 * Math.sin(time * 3.5);
+
+    ctx.save();
+
+    // Fork entry directional guidance painted on approach to split
+    if (fork) {
+      ctx.save();
+      ctx.translate(fork.x - 16, fork.y);
+      ctx.rotate(fork.angle);
+
+      // Left / Upper Route A arrow
+      const aActive =
+        vehicle && (vehicle.forkIntent === "routeA" || vehicle.chosenRoute === "ROUTE A");
+      ctx.strokeStyle = aActive ? "#7dd3fc" : "rgba(56, 189, 248, 0.72)";
+      ctx.lineWidth = aActive ? 2.8 : 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -6);
+      ctx.lineTo(4, -14);
+      ctx.lineTo(-2, -19);
+      ctx.moveTo(4, -14);
+      ctx.lineTo(-3, -10);
+      ctx.stroke();
+
+      // Right / Lower Route B arrow
+      const bActive =
+        vehicle && (vehicle.forkIntent === "routeB" || vehicle.chosenRoute === "ROUTE B");
+      ctx.strokeStyle = bActive ? "#5eead4" : "rgba(45, 212, 191, 0.72)";
+      ctx.lineWidth = bActive ? 2.8 : 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, 6);
+      ctx.lineTo(4, 14);
+      ctx.lineTo(-2, 19);
+      ctx.moveTo(4, 14);
+      ctx.lineTo(-3, 10);
       ctx.stroke();
 
       ctx.restore();
+    }
+
+    // Glowing V-divider nose between Route A and Route B
+    const routeASamples = track.segments.routeA.samples;
+    const routeBSamples = track.segments.routeB.samples;
+    const splitA = routeASamples.find((s) => !s.hideLowerRail);
+    const splitB = routeBSamples.find((s) => !s.hideUpperRail);
+    if (splitA && splitB) {
+      const noseX = (splitA.lower.x + splitB.upper.x) * 0.5;
+      const noseY = (splitA.lower.y + splitB.upper.y) * 0.5;
+      ctx.fillStyle = "#f59e0b";
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.moveTo(noseX - 10, noseY);
+      ctx.lineTo(splitA.lower.x + 6, splitA.lower.y);
+      ctx.lineTo(splitB.upper.x + 6, splitB.upper.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Route A & Route B badges centered in the clear island between the two branches
+    const midA = routeASamples[Math.floor(routeASamples.length * 0.5)];
+    const midB = routeBSamples[Math.floor(routeBSamples.length * 0.5)];
+    if (midA && midB) {
+      const islandX = (midA.x + midB.x) * 0.5;
+      const islandCenterY = (midA.y + midB.y) * 0.5;
+      const boxA_Y = islandCenterY - 21;
+      const boxB_Y = islandCenterY + 3;
+      const routeAActive =
+        vehicle && (vehicle.activeSegmentId === "routeA" || vehicle.chosenRoute === "ROUTE A");
+      const routeBActive =
+        vehicle && (vehicle.activeSegmentId === "routeB" || vehicle.chosenRoute === "ROUTE B");
+
+      // Route A badge
+      drawRoundedRectPath(ctx, islandX - 66, boxA_Y, 132, 18, 6);
+      ctx.fillStyle = routeAActive ? "rgba(12, 42, 74, 0.96)" : "rgba(8, 14, 28, 0.9)";
+      ctx.strokeStyle = routeAActive ? "#7dd3fc" : "#38bdf8";
+      ctx.lineWidth = routeAActive ? 2 : 1.3;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "800 10px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("◄ ROUTE A • RIDGE", islandX, boxA_Y + 9.5);
+
+      // Route B badge
+      drawRoundedRectPath(ctx, islandX - 66, boxB_Y, 132, 18, 6);
+      ctx.fillStyle = routeBActive ? "rgba(13, 52, 60, 0.96)" : "rgba(8, 14, 28, 0.9)";
+      ctx.strokeStyle = routeBActive ? "#5eead4" : "#2dd4bf";
+      ctx.lineWidth = routeBActive ? 2 : 1.3;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ccfbf1";
+      ctx.fillText("► ROUTE B • VALLEY", islandX, boxB_Y + 9.5);
+    }
+
+    // Rejoin merge badge
+    if (merge) {
+      const mx = merge.x;
+      const my = merge.y - track.halfWidth - 20;
+      drawRoundedRectPath(ctx, mx - 34, my - 9, 68, 18, 5);
+      ctx.fillStyle = "rgba(8, 14, 28, 0.92)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.6)";
+      ctx.lineWidth = 1.2;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "800 9.5px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("REJOIN", mx, my + 0.5);
     }
 
     ctx.restore();
@@ -750,7 +933,11 @@
   function drawUpcomingCornerApexHint(ctx, track, vehicle, time) {
     if (!vehicle || vehicle.isOffTrack || !vehicle.recommendedGravity) return;
 
-    const samples = track.samples;
+    const activeSeg =
+      track.segments && vehicle.activeSegmentId
+        ? track.segments[vehicle.activeSegmentId]
+        : null;
+    const samples = activeSeg ? activeSeg.samples : track.samples;
     const startIdx = Math.max(0, vehicle.sampleIndex);
     const endIdx = Math.min(samples.length - 1, startIdx + 12);
     if (endIdx - startIdx < 3) return;
@@ -1036,6 +1223,7 @@
     drawSkylineAndArenaFloor(ctx, track, time);
     drawSupportPylons(ctx, track, time);
     drawWindingTrackAndLanes(ctx, track, vehicle);
+    drawSplitAndRejoinMarkers(ctx, track, vehicle, time);
     if (vehicle) {
       drawUpcomingCornerApexHint(ctx, track, vehicle, time);
     }

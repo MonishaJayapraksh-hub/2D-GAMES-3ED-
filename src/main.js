@@ -78,6 +78,51 @@
     renderFrame();
   }
 
+  function clearToastClasses() {
+    if (!hudToast) return;
+    hudToast.classList.remove(
+      "is-warning",
+      "is-recovery",
+      "is-corner-apex",
+      "is-corner-drift",
+      "is-route-choice"
+    );
+  }
+
+  function syncRouteHud() {
+    if (!hudRoute || !vehicle) return;
+
+    if (vehicle.isOffTrack) {
+      hudRoute.textContent = "OFF TRACK";
+      hudRoute.setAttribute("data-route", "OFF_TRACK");
+      if (hudRouteItem) {
+        hudRouteItem.classList.add("is-warning");
+        hudRouteItem.classList.remove("is-split-hint");
+      }
+      return;
+    }
+
+    if (hudRouteItem) {
+      hudRouteItem.classList.remove("is-warning");
+      hudRouteItem.classList.toggle("is-split-hint", vehicle.isNearSplit);
+    }
+
+    if (vehicle.activeSegmentId === "routeA") {
+      hudRoute.textContent = "ROUTE A";
+      hudRoute.setAttribute("data-route", "ROUTE_A");
+    } else if (vehicle.activeSegmentId === "routeB") {
+      hudRoute.textContent = "ROUTE B";
+      hudRoute.setAttribute("data-route", "ROUTE_B");
+    } else if (vehicle.activeSegmentId === "mainEnd" && vehicle.chosenRoute) {
+      const tag = vehicle.chosenRoute === "ROUTE A" ? "A" : "B";
+      hudRoute.textContent = `MAIN • ${tag}`;
+      hudRoute.setAttribute("data-route", vehicle.chosenRoute === "ROUTE A" ? "ROUTE_A" : "ROUTE_B");
+    } else {
+      hudRoute.textContent = "MAIN";
+      hudRoute.setAttribute("data-route", "MAIN");
+    }
+  }
+
   function syncTelemetry(dt = 0) {
     if (!vehicle) return;
 
@@ -105,27 +150,15 @@
       }
     }
 
-    // Track boundary / off-track warning feedback
     stageWrap.classList.toggle("is-off-track", vehicle.isOffTrack);
-
-    if (hudRoute) {
-      if (vehicle.isOffTrack) {
-        hudRoute.textContent = "OFF TRACK";
-        hudRoute.setAttribute("data-route", "OFF_TRACK");
-        if (hudRouteItem) hudRouteItem.classList.add("is-warning");
-      } else {
-        hudRoute.textContent = "MAIN";
-        hudRoute.setAttribute("data-route", "MAIN");
-        if (hudRouteItem) hudRouteItem.classList.remove("is-warning");
-      }
-    }
+    syncRouteHud();
 
     if (vehicle.isOffTrack) {
       state.recoveryToastTimer = 0;
       if (hudToast) {
         hudToast.textContent = "OFF TRACK! STEER BACK TO TRACK";
+        clearToastClasses();
         hudToast.classList.add("is-warning");
-        hudToast.classList.remove("is-recovery", "is-corner-apex", "is-corner-drift");
       }
     } else {
       if (state.wasOffTrack) {
@@ -134,26 +167,51 @@
       if (state.recoveryToastTimer > 0) {
         state.recoveryToastTimer = Math.max(0, state.recoveryToastTimer - dt);
         if (hudToast) {
-          hudToast.textContent = state.recoveryToastTimer > 0 ? "BACK ON TRACK" : "";
-          hudToast.classList.remove("is-warning", "is-corner-apex", "is-corner-drift");
-          hudToast.classList.toggle("is-recovery", state.recoveryToastTimer > 0);
+          clearToastClasses();
+          if (state.recoveryToastTimer > 0) {
+            hudToast.textContent = "BACK ON TRACK";
+            hudToast.classList.add("is-recovery");
+          } else {
+            hudToast.textContent = "";
+          }
+        }
+      } else if (vehicle.routeToastTimer > 0) {
+        if (hudToast) {
+          clearToastClasses();
+          hudToast.textContent =
+            vehicle.chosenRoute === "ROUTE A"
+              ? "ROUTE A SELECTED: RIDGE"
+              : "ROUTE B SELECTED: VALLEY";
+          hudToast.classList.add("is-route-choice");
+        }
+      } else if (vehicle.rejoinToastTimer > 0) {
+        if (hudToast) {
+          clearToastClasses();
+          hudToast.textContent = "REJOINED MAIN TRACK";
+          hudToast.classList.add("is-recovery");
+        }
+      } else if (vehicle.isNearSplit) {
+        if (hudToast) {
+          clearToastClasses();
+          if (vehicle.forkIntent === "routeA") {
+            hudToast.textContent = "SPLIT: TAKING ROUTE A (LEFT)";
+          } else if (vehicle.forkIntent === "routeB") {
+            hudToast.textContent = "SPLIT: TAKING ROUTE B (RIGHT)";
+          } else {
+            hudToast.textContent = "SPLIT AHEAD — STEER LEFT (A) OR RIGHT (D)";
+          }
+          hudToast.classList.add("is-route-choice");
         }
       } else if (vehicle.cornerState === "APEX" || vehicle.cornerState === "DRIFT") {
         if (hudToast) {
           const isApex = vehicle.cornerState === "APEX";
+          clearToastClasses();
           hudToast.textContent = isApex ? "APEX GRIP" : "CORNER DRIFT — FLIP FOR APEX";
-          hudToast.classList.remove("is-warning", "is-recovery");
-          hudToast.classList.toggle("is-corner-apex", isApex);
-          hudToast.classList.toggle("is-corner-drift", !isApex);
+          hudToast.classList.add(isApex ? "is-corner-apex" : "is-corner-drift");
         }
       } else if (hudToast && hudToast.textContent !== "") {
         hudToast.textContent = "";
-        hudToast.classList.remove(
-          "is-warning",
-          "is-recovery",
-          "is-corner-apex",
-          "is-corner-drift"
-        );
+        clearToastClasses();
       }
     }
     state.wasOffTrack = vehicle.isOffTrack;

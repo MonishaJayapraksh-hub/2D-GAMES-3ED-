@@ -133,6 +133,18 @@ body {
   color: var(--accent-rose);
 }
 
+.hud-value[data-route="ROUTE_A"] {
+  color: var(--accent-cyan);
+}
+
+.hud-value[data-route="ROUTE_B"] {
+  color: var(--accent-teal);
+}
+
+.hud-item.is-split-hint {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
 .hud-item.is-warning {
   border-color: rgba(251, 113, 133, 0.72);
   background: rgba(127, 29, 29, 0.45);
@@ -284,6 +296,13 @@ body {
   border-color: var(--accent-amber);
   color: #fef3c7;
   box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
+}
+
+.hud-toast.is-route-choice {
+  background: rgba(13, 30, 56, 0.94);
+  border-color: var(--accent-cyan);
+  color: #e0f2fe;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.32);
 }
 
 .overlay {
