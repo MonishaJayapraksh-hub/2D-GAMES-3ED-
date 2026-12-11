@@ -249,6 +249,11 @@ body {
   outline-offset: 2px;
 }
 
+.hud-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Main canvas stage */
 .stage-wrap {
   position: relative;

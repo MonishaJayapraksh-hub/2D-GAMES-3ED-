@@ -16,6 +16,8 @@
     const pointerMap = new Set();
     let flipQueued = false;
     let confirmQueued = false;
+    let pauseQueued = false;
+    let restartQueued = false;
 
     function isCodeActive(codes) {
       for (const code of codes) {
@@ -35,6 +37,12 @@
       }
       if (e.code === "Enter" && !e.repeat) {
         confirmQueued = true;
+      }
+      if ((e.code === "KeyP" || e.code === "Escape") && !e.repeat) {
+        pauseQueued = true;
+      }
+      if (e.code === "KeyR" && !e.repeat) {
+        restartQueued = true;
       }
       keyMap.add(e.code);
     }
@@ -94,6 +102,12 @@
     bindTapButton("btnFlip", () => {
       flipQueued = true;
     });
+    bindTapButton("btnPause", () => {
+      pauseQueued = true;
+    });
+    bindTapButton("btnRestart", () => {
+      restartQueued = true;
+    });
 
     return {
       getState() {
@@ -103,19 +117,25 @@
           left: isCodeActive(["ArrowLeft", "KeyA"]),
           right: isCodeActive(["ArrowRight", "KeyD"]),
           flip: flipQueued,
-          confirm: confirmQueued
+          confirm: confirmQueued,
+          pause: pauseQueued,
+          restart: restartQueued
         };
       },
       consumeState() {
         const state = this.getState();
         flipQueued = false;
         confirmQueued = false;
+        pauseQueued = false;
+        restartQueued = false;
         return state;
       },
       clear() {
         clearAll();
         flipQueued = false;
         confirmQueued = false;
+        pauseQueued = false;
+        restartQueued = false;
       },
       destroy() {
         window.removeEventListener("keydown", onKeyDown);

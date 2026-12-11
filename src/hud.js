@@ -28,6 +28,8 @@
     const hudScore = document.getElementById("hudScore");
     const hudToast = document.getElementById("hudToast");
     const gameOverlay = document.getElementById("gameOverlay");
+    const btnPause = document.getElementById("btnPause");
+    const btnRestart = document.getElementById("btnRestart");
 
     const uiState = {
       lastGravity: null,
@@ -220,6 +222,42 @@
         startBtn.addEventListener("click", () => onAction("start"));
         actions.appendChild(startBtn);
         card.appendChild(actions);
+      } else if (gameState === "PAUSED") {
+        card.appendChild(createEl("span", "overlay-badge", "RACE PAUSED"));
+        card.appendChild(createEl("h2", "overlay-title", "PAUSED"));
+        card.appendChild(
+          createEl(
+            "p",
+            "overlay-subtitle",
+            "Press P or Esc to resume, or R to restart the current track."
+          )
+        );
+
+        const stats = createEl("div", "overlay-stats");
+        const statPairs = [
+          ["PROGRESS", `${Math.round((data.progress || 0) * 100)}%`],
+          ["TIME LEFT", `${Math.max(0, data.timeRemaining || 0).toFixed(1)}s`],
+          ["HULL", `${Math.round(data.hull || 0)}%`],
+          ["SCORE", String(Math.round(data.score || 0))]
+        ];
+        for (const [label, value] of statPairs) {
+          const item = createEl("div", "overlay-stat");
+          item.appendChild(createEl("span", "overlay-stat-label", label));
+          item.appendChild(createEl("span", "overlay-stat-value", value));
+          stats.appendChild(item);
+        }
+        card.appendChild(stats);
+
+        const actions = createEl("div", "overlay-actions");
+        const resumeBtn = createEl("button", "overlay-btn", "RESUME");
+        resumeBtn.type = "button";
+        resumeBtn.addEventListener("click", () => onAction("resume"));
+        const restartBtn = createEl("button", "overlay-btn is-secondary", "RESTART");
+        restartBtn.type = "button";
+        restartBtn.addEventListener("click", () => onAction("restart"));
+        actions.appendChild(resumeBtn);
+        actions.appendChild(restartBtn);
+        card.appendChild(actions);
       } else if (gameState === "FINISH") {
         card.appendChild(createEl("span", "overlay-badge", "TRACK COMPLETE"));
         card.appendChild(createEl("h2", "overlay-title", "FINISH GATE CROSSED"));
@@ -388,6 +426,16 @@
           "is-hazard-hit",
           meta.gameState === "PLAYING" && !vehicle.isOffTrack && vehicle.hazardFlashTimer > 0
         );
+      }
+
+      if (btnPause) {
+        const canPause = meta.gameState === "PLAYING" || meta.gameState === "PAUSED";
+        btnPause.disabled = !canPause;
+        btnPause.textContent = meta.gameState === "PAUSED" ? "RESUME" : "PAUSE";
+        btnPause.setAttribute("aria-pressed", String(meta.gameState === "PAUSED"));
+      }
+      if (btnRestart) {
+        btnRestart.disabled = meta.gameState === "START";
       }
 
       updateToastFeedback(vehicle, dt, meta.gameState || "PLAYING");

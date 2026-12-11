@@ -90,9 +90,23 @@
     syncUiState(0);
   }
 
+  function togglePause() {
+    if (state.gameState === "PLAYING") {
+      state.gameState = "PAUSED";
+      if (inputController) inputController.clear();
+      syncUiState(0);
+    } else if (state.gameState === "PAUSED") {
+      state.gameState = "PLAYING";
+      if (inputController) inputController.clear();
+      syncUiState(0);
+    }
+  }
+
   function handleOverlayAction(action) {
     if (action === "start" || action === "restart") {
       startOrRestartRace();
+    } else if (action === "resume") {
+      togglePause();
     }
   }
 
@@ -109,6 +123,7 @@
         levelLabel: "TRACK 1",
         score: vehicle.score,
         runTime: state.runTime,
+        timeRemaining: state.timeRemaining,
         routeTaken: vehicle.chosenRoute || "MAIN",
         hull: vehicle.integrity,
         collisions: vehicle.collisions,
@@ -179,12 +194,24 @@
           startOrRestartRace();
         }
       } else if (state.gameState === "PLAYING") {
-        state.runTime += dt;
-        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
-        GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
-        checkRaceCompletion();
+        if (inputState.pause) {
+          togglePause();
+        } else if (inputState.restart) {
+          startOrRestartRace();
+        } else {
+          state.runTime += dt;
+          state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+          GravTrack.Vehicle.updateVehicle(vehicle, track, inputState, dt);
+          checkRaceCompletion();
+        }
+      } else if (state.gameState === "PAUSED") {
+        if (inputState.pause || inputState.confirm) {
+          togglePause();
+        } else if (inputState.restart) {
+          startOrRestartRace();
+        }
       } else if (state.gameState === "FINISH" || state.gameState === "FAILED") {
-        if (inputState.confirm) {
+        if (inputState.confirm || inputState.restart) {
           startOrRestartRace();
         }
       }
@@ -197,6 +224,11 @@
   }
 
   window.addEventListener("resize", fitCanvasToStage);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.gameState === "PLAYING") {
+      togglePause();
+    }
+  });
 
   if (typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(fitCanvasToStage);
