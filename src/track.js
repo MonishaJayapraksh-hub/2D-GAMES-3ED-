@@ -10,76 +10,250 @@
   const LANE_CENTER_OFFSET = (LANE_INNER_OFFSET + LANE_OUTER_OFFSET) * 0.5;
   const SAMPLE_STEP = 8;
 
-  const SEGMENT_CONTROL_POINTS = {
-    mainStart: [
-      { x: 92, y: 585 },
-      { x: 245, y: 585 },
-      { x: 415, y: 560 },
-      { x: 515, y: 465 },
-      { x: 445, y: 335 },
-      { x: 290, y: 290 },
-      { x: 175, y: 205 },
-      { x: 275, y: 125 },
-      { x: 375, y: 125 },
-      { x: 455, y: 125 }
-    ],
-    routeA: [
-      { x: 455, y: 125 },
-      { x: 510, y: 120 },
-      { x: 595, y: 88 },
-      { x: 710, y: 86 },
-      { x: 810, y: 102 },
-      { x: 855, y: 121 },
-      { x: 885, y: 125 }
-    ],
-    routeB: [
-      { x: 455, y: 125 },
-      { x: 510, y: 134 },
-      { x: 585, y: 232 },
-      { x: 700, y: 248 },
-      { x: 790, y: 222 },
-      { x: 840, y: 144 },
-      { x: 885, y: 125 }
-    ],
-    mainEnd: [
-      { x: 885, y: 125 },
-      { x: 955, y: 128 },
-      { x: 1070, y: 225 },
-      { x: 975, y: 345 },
-      { x: 795, y: 375 },
-      { x: 695, y: 485 },
-      { x: 835, y: 585 },
-      { x: 1085, y: 585 }
-    ]
-  };
-
   const SEGMENT_ORDER = ["mainStart", "routeA", "routeB", "mainEnd"];
 
-  const SEGMENT_CONNECTION_FRACTIONS = {
-    mainStart: [0.16, 0.44, 0.76],
-    routeA: [0.5],
-    routeB: [0.5],
-    mainEnd: [0.22, 0.52, 0.8]
-  };
-
-  const SEGMENT_HAZARD_SPECS = {
-    mainStart: [
-      { frac: 0.28, lane: "LOWER", type: "barrier" },
-      { frac: 0.6, lane: "UPPER", type: "slick" }
-    ],
-    routeA: [
-      { frac: 0.3, lane: "UPPER", type: "barrier" },
-      { frac: 0.72, lane: "LOWER", type: "slick" }
-    ],
-    routeB: [
-      { frac: 0.28, lane: "LOWER", type: "slick" },
-      { frac: 0.72, lane: "UPPER", type: "barrier" }
-    ],
-    mainEnd: [
-      { frac: 0.36, lane: "LOWER", type: "barrier" },
-      { frac: 0.66, lane: "UPPER", type: "slick" }
-    ]
-  };
+  const LEVEL_LAYOUTS = [
+    {
+      id: "track-1",
+      label: "TRACK 1",
+      name: "NEON CIRCUIT",
+      subtitle: "Balanced twin-hairpin circuit with Ridge & Valley split.",
+      parTime: 65,
+      seed: 42077,
+      routeNames: { A: "RIDGE", B: "VALLEY" },
+      segments: {
+        mainStart: [
+          { x: 92, y: 585 },
+          { x: 245, y: 585 },
+          { x: 415, y: 560 },
+          { x: 515, y: 465 },
+          { x: 445, y: 335 },
+          { x: 290, y: 290 },
+          { x: 175, y: 205 },
+          { x: 275, y: 125 },
+          { x: 375, y: 125 },
+          { x: 455, y: 125 }
+        ],
+        routeA: [
+          { x: 455, y: 125 },
+          { x: 510, y: 120 },
+          { x: 595, y: 88 },
+          { x: 710, y: 86 },
+          { x: 810, y: 102 },
+          { x: 855, y: 121 },
+          { x: 885, y: 125 }
+        ],
+        routeB: [
+          { x: 455, y: 125 },
+          { x: 510, y: 134 },
+          { x: 585, y: 232 },
+          { x: 700, y: 248 },
+          { x: 790, y: 222 },
+          { x: 840, y: 144 },
+          { x: 885, y: 125 }
+        ],
+        mainEnd: [
+          { x: 885, y: 125 },
+          { x: 955, y: 128 },
+          { x: 1070, y: 225 },
+          { x: 975, y: 345 },
+          { x: 795, y: 375 },
+          { x: 695, y: 485 },
+          { x: 835, y: 585 },
+          { x: 1085, y: 585 }
+        ]
+      },
+      connectionFractions: {
+        mainStart: [0.16, 0.44, 0.76],
+        routeA: [0.5],
+        routeB: [0.5],
+        mainEnd: [0.22, 0.52, 0.8]
+      },
+      hazardSpecs: {
+        mainStart: [
+          { frac: 0.28, lane: "LOWER", type: "barrier" },
+          { frac: 0.6, lane: "UPPER", type: "slick" }
+        ],
+        routeA: [
+          { frac: 0.3, lane: "UPPER", type: "barrier" },
+          { frac: 0.72, lane: "LOWER", type: "slick" }
+        ],
+        routeB: [
+          { frac: 0.28, lane: "LOWER", type: "slick" },
+          { frac: 0.72, lane: "UPPER", type: "barrier" }
+        ],
+        mainEnd: [
+          { frac: 0.36, lane: "LOWER", type: "barrier" },
+          { frac: 0.66, lane: "UPPER", type: "slick" }
+        ]
+      },
+      laneMarkerSpecs: [
+        { segId: "mainStart", frac: 0.1 },
+        { segId: "mainEnd", frac: 0.87 }
+      ]
+    },
+    {
+      id: "track-2",
+      label: "TRACK 2",
+      name: "SKYWAY SWITCHBACK",
+      subtitle: "Descending switchbacks into an elevated Skyway & Underpass split.",
+      parTime: 62,
+      seed: 73119,
+      routeNames: { A: "SKYWAY", B: "PASS" },
+      segments: {
+        mainStart: [
+          { x: 95, y: 160 },
+          { x: 235, y: 155 },
+          { x: 300, y: 235 },
+          { x: 215, y: 330 },
+          { x: 140, y: 445 },
+          { x: 215, y: 575 },
+          { x: 385, y: 590 },
+          { x: 490, y: 495 },
+          { x: 465, y: 335 },
+          { x: 475, y: 225 },
+          { x: 530, y: 200 },
+          { x: 590, y: 200 }
+        ],
+        routeA: [
+          { x: 590, y: 200 },
+          { x: 640, y: 194 },
+          { x: 720, y: 125 },
+          { x: 840, y: 125 },
+          { x: 920, y: 194 },
+          { x: 970, y: 200 }
+        ],
+        routeB: [
+          { x: 590, y: 200 },
+          { x: 640, y: 208 },
+          { x: 720, y: 295 },
+          { x: 840, y: 295 },
+          { x: 920, y: 208 },
+          { x: 970, y: 200 }
+        ],
+        mainEnd: [
+          { x: 970, y: 200 },
+          { x: 1055, y: 215 },
+          { x: 1095, y: 325 },
+          { x: 1020, y: 430 },
+          { x: 845, y: 455 },
+          { x: 695, y: 505 },
+          { x: 765, y: 590 },
+          { x: 955, y: 595 },
+          { x: 1095, y: 590 }
+        ]
+      },
+      connectionFractions: {
+        mainStart: [0.16, 0.42, 0.7, 0.88],
+        routeA: [0.5],
+        routeB: [0.5],
+        mainEnd: [0.22, 0.54, 0.82]
+      },
+      hazardSpecs: {
+        mainStart: [
+          { frac: 0.24, lane: "UPPER", type: "barrier" },
+          { frac: 0.56, lane: "LOWER", type: "slick" },
+          { frac: 0.79, lane: "LOWER", type: "barrier" }
+        ],
+        routeA: [
+          { frac: 0.3, lane: "LOWER", type: "barrier" },
+          { frac: 0.72, lane: "UPPER", type: "slick" }
+        ],
+        routeB: [
+          { frac: 0.3, lane: "UPPER", type: "slick" },
+          { frac: 0.72, lane: "LOWER", type: "barrier" }
+        ],
+        mainEnd: [
+          { frac: 0.34, lane: "UPPER", type: "barrier" },
+          { frac: 0.68, lane: "LOWER", type: "slick" }
+        ]
+      },
+      laneMarkerSpecs: [
+        { segId: "mainStart", frac: 0.08 },
+        { segId: "mainEnd", frac: 0.88 }
+      ]
+    },
+    {
+      id: "track-3",
+      label: "TRACK 3",
+      name: "APEX GAUNTLET",
+      subtitle: "High-speed serpentine climb with lower Bridge & Trench split.",
+      parTime: 58,
+      seed: 91823,
+      routeNames: { A: "BRIDGE", B: "TRENCH" },
+      segments: {
+        mainStart: [
+          { x: 95, y: 585 },
+          { x: 190, y: 585 },
+          { x: 215, y: 455 },
+          { x: 155, y: 315 },
+          { x: 195, y: 170 },
+          { x: 345, y: 125 },
+          { x: 505, y: 145 },
+          { x: 545, y: 260 },
+          { x: 425, y: 335 },
+          { x: 360, y: 445 },
+          { x: 435, y: 515 },
+          { x: 505, y: 515 }
+        ],
+        routeA: [
+          { x: 505, y: 515 },
+          { x: 555, y: 508 },
+          { x: 635, y: 425 },
+          { x: 765, y: 425 },
+          { x: 850, y: 508 },
+          { x: 900, y: 515 }
+        ],
+        routeB: [
+          { x: 505, y: 515 },
+          { x: 555, y: 524 },
+          { x: 635, y: 600 },
+          { x: 765, y: 600 },
+          { x: 850, y: 524 },
+          { x: 900, y: 515 }
+        ],
+        mainEnd: [
+          { x: 900, y: 515 },
+          { x: 1015, y: 510 },
+          { x: 1085, y: 415 },
+          { x: 1020, y: 300 },
+          { x: 870, y: 275 },
+          { x: 780, y: 185 },
+          { x: 885, y: 125 },
+          { x: 1085, y: 125 }
+        ]
+      },
+      connectionFractions: {
+        mainStart: [0.16, 0.38, 0.64, 0.86],
+        routeA: [0.5],
+        routeB: [0.5],
+        mainEnd: [0.24, 0.54, 0.8]
+      },
+      hazardSpecs: {
+        mainStart: [
+          { frac: 0.25, lane: "LOWER", type: "barrier" },
+          { frac: 0.48, lane: "UPPER", type: "barrier" },
+          { frac: 0.75, lane: "LOWER", type: "slick" }
+        ],
+        routeA: [
+          { frac: 0.28, lane: "UPPER", type: "barrier" },
+          { frac: 0.72, lane: "LOWER", type: "barrier" }
+        ],
+        routeB: [
+          { frac: 0.3, lane: "LOWER", type: "slick" },
+          { frac: 0.72, lane: "UPPER", type: "barrier" }
+        ],
+        mainEnd: [
+          { frac: 0.36, lane: "UPPER", type: "slick" },
+          { frac: 0.66, lane: "LOWER", type: "barrier" }
+        ]
+      },
+      laneMarkerSpecs: [
+        { segId: "mainStart", frac: 0.06 },
+        { segId: "mainEnd", frac: 0.88 }
+      ]
+    }
+  ];
 
   function createSeededRandom(seed) {
     let s = seed >>> 0;
@@ -208,7 +382,6 @@
 
       const tx = dx / len;
       const ty = dy / len;
-      // Normal (+nx, +ny) points toward Upper Lane; (-nx, -ny) points toward Lower Lane
       const nx = ty;
       const ny = -tx;
 
@@ -280,7 +453,6 @@
   function markJunctionHiddenRails(segments) {
     const { routeA, routeB } = segments;
 
-    // Route A sits above Route B, so its inner facing rail is lower (-N)
     for (let i = 0; i < routeA.samples.length; i++) {
       const sp = routeA.samples[i];
       if (minDistToSegmentSamples(sp.lower.x, sp.lower.y, routeB.samples) < TRACK_HALF_WIDTH + 1) {
@@ -288,7 +460,6 @@
       }
     }
 
-    // Route B sits below Route A, so its inner facing rail is upper (+N)
     for (let i = 0; i < routeB.samples.length; i++) {
       const sp = routeB.samples[i];
       if (minDistToSegmentSamples(sp.upper.x, sp.upper.y, routeA.samples) < TRACK_HALF_WIDTH + 1) {
@@ -302,13 +473,13 @@
     return Math.min(samples.length - 2, Math.max(1, Math.round(clamped * (samples.length - 1))));
   }
 
-  function buildConnectionPoints(segments) {
+  function buildConnectionPoints(segments, connectionFractions) {
     const connectionPoints = [];
     let counter = 0;
 
     for (const segId of SEGMENT_ORDER) {
       const seg = segments[segId];
-      const fractions = SEGMENT_CONNECTION_FRACTIONS[segId] || [];
+      const fractions = connectionFractions[segId] || [];
       for (const frac of fractions) {
         counter += 1;
         const sampleIndex = findSampleIndexByFraction(seg.samples, frac);
@@ -339,13 +510,13 @@
     return connectionPoints;
   }
 
-  function buildHazards(segments) {
+  function buildHazards(segments, hazardSpecs) {
     const hazards = [];
     let counter = 0;
 
     for (const segId of SEGMENT_ORDER) {
       const seg = segments[segId];
-      const specs = SEGMENT_HAZARD_SPECS[segId] || [];
+      const specs = hazardSpecs[segId] || [];
       for (const spec of specs) {
         counter += 1;
         const sampleIndex = findSampleIndexByFraction(seg.samples, spec.frac);
@@ -381,12 +552,7 @@
     return hazards;
   }
 
-  function buildLaneMarkers(segments) {
-    const markerSpecs = [
-      { segId: "mainStart", frac: 0.1 },
-      { segId: "mainEnd", frac: 0.87 }
-    ];
-
+  function buildLaneMarkers(segments, markerSpecs) {
     return markerSpecs.map((spec, idx) => {
       const seg = segments[spec.segId];
       const sampleIndex = findSampleIndexByFraction(seg.samples, spec.frac);
@@ -412,8 +578,8 @@
     });
   }
 
-  function buildScenery(segments, width, height) {
-    const rand = createSeededRandom(42077);
+  function buildScenery(segments, width, height, seed) {
+    const rand = createSeededRandom(seed);
 
     const stars = [];
     for (let i = 0; i < 85; i++) {
@@ -584,11 +750,14 @@
     return seg.progressStart + (seg.progressEnd - seg.progressStart) * clampedT;
   }
 
-  function createCircuit(width = 1200, height = 720) {
-    const segStartRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.mainStart, 28);
-    const segARaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.routeA, 28);
-    const segBRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.routeB, 28);
-    const segEndRaw = buildDenseSpline(SEGMENT_CONTROL_POINTS.mainEnd, 28);
+  function createLevel(levelIndex = 0, width = 1200, height = 720) {
+    const safeIdx = clamp(Math.floor(levelIndex), 0, LEVEL_LAYOUTS.length - 1);
+    const layout = LEVEL_LAYOUTS[safeIdx];
+
+    const segStartRaw = buildDenseSpline(layout.segments.mainStart, 28);
+    const segARaw = buildDenseSpline(layout.segments.routeA, 28);
+    const segBRaw = buildDenseSpline(layout.segments.routeB, 28);
+    const segEndRaw = buildDenseSpline(layout.segments.mainEnd, 28);
 
     const lenStart = resampleUniformly(segStartRaw, SAMPLE_STEP).totalLength;
     const lenA = resampleUniformly(segARaw, SAMPLE_STEP).totalLength;
@@ -601,26 +770,31 @@
     const pMerge = (lenStart + avgBranchLen) / nominalTotal;
 
     const segments = {
-      mainStart: buildSegment("mainStart", SEGMENT_CONTROL_POINTS.mainStart, 0, pSplit),
-      routeA: buildSegment("routeA", SEGMENT_CONTROL_POINTS.routeA, pSplit, pMerge),
-      routeB: buildSegment("routeB", SEGMENT_CONTROL_POINTS.routeB, pSplit, pMerge),
-      mainEnd: buildSegment("mainEnd", SEGMENT_CONTROL_POINTS.mainEnd, pMerge, 1)
+      mainStart: buildSegment("mainStart", layout.segments.mainStart, 0, pSplit),
+      routeA: buildSegment("routeA", layout.segments.routeA, pSplit, pMerge),
+      routeB: buildSegment("routeB", layout.segments.routeB, pSplit, pMerge),
+      mainEnd: buildSegment("mainEnd", layout.segments.mainEnd, pMerge, 1)
     };
 
     markJunctionHiddenRails(segments);
 
-    const connectionPoints = buildConnectionPoints(segments);
-    const hazards = buildHazards(segments);
-    const laneMarkers = buildLaneMarkers(segments);
-    const scenery = buildScenery(segments, width, height);
+    const connectionPoints = buildConnectionPoints(segments, layout.connectionFractions);
+    const hazards = buildHazards(segments, layout.hazardSpecs);
+    const laneMarkers = buildLaneMarkers(segments, layout.laneMarkerSpecs);
+    const scenery = buildScenery(segments, width, height, layout.seed);
 
     const forkSample = segments.mainStart.samples[segments.mainStart.samples.length - 1];
     const mergeSample = segments.mainEnd.samples[0];
 
     return {
+      levelIndex: safeIdx,
+      id: layout.id,
+      label: layout.label,
+      name: layout.name,
+      subtitle: layout.subtitle,
       width,
       height,
-      parTime: 65,
+      parTime: layout.parTime,
       halfWidth: TRACK_HALF_WIDTH,
       casingWidth: TRACK_CASING_WIDTH,
       lanes: {
@@ -636,8 +810,18 @@
       mergePoint: mergeSample,
       routeMeta: {
         mainStart: { label: "MAIN", color: "#38bdf8" },
-        routeA: { label: "ROUTE A", shortLabel: "A", name: "RIDGE", color: "#38bdf8" },
-        routeB: { label: "ROUTE B", shortLabel: "B", name: "VALLEY", color: "#2dd4bf" },
+        routeA: {
+          label: "ROUTE A",
+          shortLabel: "A",
+          name: layout.routeNames.A,
+          color: "#38bdf8"
+        },
+        routeB: {
+          label: "ROUTE B",
+          shortLabel: "B",
+          name: layout.routeNames.B,
+          color: "#2dd4bf"
+        },
         mainEnd: { label: "MAIN", color: "#2dd4bf" }
       },
       connectionPoints,
@@ -647,6 +831,10 @@
       finishGate: segments.mainEnd.samples[segments.mainEnd.samples.length - 5],
       scenery
     };
+  }
+
+  function createCircuit(width = 1200, height = 720) {
+    return createLevel(0, width, height);
   }
 
   function resetCircuitState(track) {
@@ -665,6 +853,18 @@
 
   GravTrack.Track = {
     createCircuit,
+    createLevel,
+    getLevels: () =>
+      LEVEL_LAYOUTS.map((l, index) => ({
+        index,
+        id: l.id,
+        label: l.label,
+        name: l.name,
+        subtitle: l.subtitle,
+        parTime: l.parTime,
+        routeNames: l.routeNames
+      })),
+    getLevelCount: () => LEVEL_LAYOUTS.length,
     resetCircuitState,
     projectPoint,
     projectPointOnSegment,

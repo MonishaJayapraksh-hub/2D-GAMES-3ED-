@@ -531,6 +531,10 @@
       const islandCenterY = (midA.y + midB.y) * 0.5;
       const boxA_Y = islandCenterY - 21;
       const boxB_Y = islandCenterY + 3;
+      const routeAName =
+        (track.routeMeta && track.routeMeta.routeA && track.routeMeta.routeA.name) || "RIDGE";
+      const routeBName =
+        (track.routeMeta && track.routeMeta.routeB && track.routeMeta.routeB.name) || "VALLEY";
       const routeAActive =
         vehicle && (vehicle.activeSegmentId === "routeA" || vehicle.chosenRoute === "ROUTE A");
       const routeBActive =
@@ -548,7 +552,7 @@
       ctx.font = "800 10px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("◄ ROUTE A • RIDGE", islandX, boxA_Y + 9.5);
+      ctx.fillText(`◄ ROUTE A • ${routeAName}`, islandX, boxA_Y + 9.5);
 
       // Route B badge
       drawRoundedRectPath(ctx, islandX - 66, boxB_Y, 132, 18, 6);
@@ -559,7 +563,7 @@
       ctx.stroke();
 
       ctx.fillStyle = "#ccfbf1";
-      ctx.fillText("► ROUTE B • VALLEY", islandX, boxB_Y + 9.5);
+      ctx.fillText(`► ROUTE B • ${routeBName}`, islandX, boxB_Y + 9.5);
     }
 
     // Rejoin merge badge
