@@ -51,17 +51,17 @@
   };
 
   function fitCanvasToStage() {
-    if (stageWrap.clientWidth <= 4 || stageWrap.clientHeight <= 4) {
+    if (stageWrap.clientWidth <= 12 || stageWrap.clientHeight <= 12) {
       window.requestAnimationFrame(fitCanvasToStage);
       return;
     }
 
-    const availW = stageWrap.clientWidth - 4;
-    const availH = stageWrap.clientHeight - 4;
+    const availW = Math.max(1, stageWrap.clientWidth - 4);
+    const availH = Math.max(1, stageWrap.clientHeight - 4);
     const scale = Math.min(availW / LOGICAL_WIDTH, availH / LOGICAL_HEIGHT);
 
-    const displayW = Math.floor(LOGICAL_WIDTH * scale);
-    const displayH = Math.floor(LOGICAL_HEIGHT * scale);
+    const displayW = Math.max(1, Math.floor(LOGICAL_WIDTH * scale));
+    const displayH = Math.max(1, Math.floor(LOGICAL_HEIGHT * scale));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     state.dpr = dpr;
@@ -79,6 +79,16 @@
     }
 
     renderFrame();
+  }
+
+  function screenToLogical(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? LOGICAL_WIDTH / rect.width : 1;
+    const scaleY = rect.height > 0 ? LOGICAL_HEIGHT / rect.height : 1;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY
+    };
   }
 
   function loadLevel(levelIndex, nextState = "START", difficultyKey = state.difficultyKey) {
@@ -351,6 +361,13 @@
   }
 
   window.addEventListener("resize", fitCanvasToStage);
+  window.addEventListener("orientationchange", () => {
+    window.requestAnimationFrame(fitCanvasToStage);
+    window.setTimeout(fitCanvasToStage, 120);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", fitCanvasToStage);
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       if (state.gameState === "PLAYING") {
@@ -375,8 +392,10 @@
       logicalHeight: state.logicalHeight,
       displayWidth: state.displayWidth,
       displayHeight: state.displayHeight,
+      scale: state.displayWidth / state.logicalWidth,
       dpr: state.dpr
     }),
+    screenToLogical,
     getTrack: () => track,
     getVehicle: () => vehicle,
     getGameState: () => state.gameState,
